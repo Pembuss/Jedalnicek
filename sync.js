@@ -1,4 +1,4 @@
-/* PeZe – prihlásenie (e-mailový odkaz / Apple), synchronizácia a push upozornenia cez Supabase.
+/* PeZe – prihlásenie (meno a heslo), synchronizácia a push upozornenia cez Supabase.
    Bez vyplneného config.js appka beží len lokálne. Používa len fetch (žiadna knižnica). */
 (function () {
 'use strict';
@@ -6,8 +6,8 @@ var CFG = window.PEZE_CFG || {};
 var ON = !!(CFG.url && CFG.anon);
 var AUTHK = 'peze.auth', PUSHK = 'peze.push';
 var KEYS = ['theme', 'plan', 'planDemo', 'persons', 'active', 'times', 'rem', 'train', 'log', 'water', 'pantry', 'checked', 'shop'];
-var auth = null, cloud = null, snap = {}, ready = false, pushOn = false;
-var st = { msg: '', busy: false, step: 'email', email: '', last: 0 };
+var auth = null, cloud = null, admin = null, snap = {}, ready = false, pushOn = false;
+var st = { msg: '', busy: false, email: '', last: 0, users: null };
 var tPush = null, tRules = null, lastRules = '';
 var P = function () { return window.PEZE; };
 var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -145,20 +145,55 @@ function disablePush() {
   }).then(done);
 }
 
+/* ---------- účty (meno + heslo) ---------- */
+// Prihlasovacie meno sa na serveri uloží ako pseudo-adresa meno@peze.invalid, žiadne e-maily sa neposielajú.
+var mail = function (u) { return String(u).trim().toLowerCase() + '@peze.invalid'; };
+var uname = function (e) { return String(e || '').split('@')[0]; };
+var okName = function (u) { return /^[a-z0-9._-]{3,30}$/i.test(String(u).trim()); };
+function fresh() { return auth && auth.expires_at < Date.now() ? refresh() : Promise.resolve(); }
+function admFn(action, data) {
+  return fresh().then(function () {
+    return fetch(CFG.url + '/functions/v1/admin-users', { method: 'POST', headers: { apikey: CFG.anon, Authorization: 'Bearer ' + auth.access_token, 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ action: action }, data || {})) });
+  }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || ('Chyba ' + r.status)); return j; }); });
+}
+function login(u, pw) {
+  if (!okName(u)) return Promise.reject(new Error('Meno má 3 až 30 znakov (písmená, číslice, bodka, pomlčka, podčiarkovník).'));
+  return gotrue('token?grant_type=password', { email: mail(u), password: pw }).then(setSession).catch(function (e) {
+    throw new Error(/invalid|credentials/i.test(e.message) ? 'Nesprávne meno alebo heslo.' : e.message);
+  }).then(function () { admin = null; return pull(); });
+}
+function changePw(pw) {
+  if (String(pw).length < 8) return Promise.reject(new Error('Heslo musí mať aspoň 8 znakov.'));
+  return fresh().then(function () {
+    return fetch(CFG.url + '/auth/v1/user', { method: 'PUT', headers: { apikey: CFG.anon, Authorization: 'Bearer ' + auth.access_token, 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pw }) });
+  }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.msg || j.message || 'Heslo sa nepodarilo zmeniť.'); }); });
+}
+function loadUsers() { return admFn('list').then(function (j) { st.users = j.users; }); }
+function whoami() { if (admin !== null || !auth) return; admin = false; admFn('whoami').then(function (j) { admin = !!j.admin; if (admin) { loadUsers().then(function () { P().render(); }); } P().render(); }).catch(function () {}); }
+
 /* ---------- vzhľad karty ---------- */
+function usersHtml() {
+  var h = '<b>Správa používateľov</b><p class="mut sm">Každý používateľ má vlastné meno a heslo a vlastné dáta.</p>';
+  (st.users || []).forEach(function (u) {
+    h += '<div class="prow"><span>' + esc(u.username) + (u.admin ? ' <em class="tag">správca</em>' : '') + '</span><button class="lnk" data-sact="upw" data-id="' + u.id + '">nové heslo</button>' + (u.id === auth.uid ? '<span></span>' : '<button class="lnk" data-sact="udel" data-id="' + u.id + '">zmazať</button>') + '</div>';
+  });
+  h += '<div class="inl wrapx"><input id="su-name" placeholder="nové meno" autocapitalize="none" autocomplete="off"><input id="su-pass" type="text" placeholder="dočasné heslo (min. 8 znakov)" autocomplete="off"><button class="btn" data-sact="uadd">Pridať</button></div>';
+  return h;
+}
 function card() {
   var h = '<section class="card"><b>Účet a synchronizácia</b>';
-  if (!ON) return h + '<p class="mut sm">Nie je nastavená. Vyplňte <code>config.js</code> podľa návodu <code>docs/NAVOD-SUPABASE.md</code>. Dovtedy appka beží len v tomto zariadení.</p></section>';
+  if (!ON) return h + '<p class="mut sm">Nie je nastavená. Vyplňte <code>config.js</code>. Dovtedy appka beží len v tomto zariadení.</p></section>';
   if (!auth) {
-    h += '<p class="mut sm">Prihláste sa a dáta sa budú synchronizovať medzi zariadeniami. Pošleme vám e-mail s prihlasovacím odkazom.</p>';
-    if (st.step === 'email') h += '<div class="inl"><input id="sy-email" type="email" inputmode="email" autocomplete="email" placeholder="váš@email" value="' + esc(st.email) + '"><button class="btn" data-sact="send"' + (st.busy ? ' disabled' : '') + '>Poslať odkaz</button></div>';
-    else h += '<p class="sm">Odkaz sme poslali na <b>' + esc(st.email) + '</b>. Otvorte e-mail a kliknite na odkaz <b>v tomto prehliadači</b>. Vrátite sa sem prihlásený.</p><button class="lnk" data-sact="back">Poslať znova alebo iný e-mail</button>';
-    if (CFG.apple) h += '<button class="btn alt" data-sact="apple">Prihlásiť cez Apple</button>';
+    h += '<p class="mut sm">Prihláste sa menom a heslom, ktoré vám pridelil správca. Dáta sa budú synchronizovať medzi vašimi zariadeniami.</p>' +
+      '<div class="pf"><input id="sy-user" placeholder="meno" autocapitalize="none" autocomplete="username" value="' + esc(st.email) + '"><input id="sy-pass" type="password" placeholder="heslo" autocomplete="current-password"><button class="btn" data-sact="login"' + (st.busy ? ' disabled' : '') + '>Prihlásiť</button></div>';
   } else {
-    h += '<p class="mut sm">Prihlásený: ' + esc(auth.email || '') + '<br>' + (st.last ? 'Posledná synchronizácia: ' + new Date(st.last).toLocaleTimeString('sk-SK', { hour: '2-digit', minute: '2-digit' }) : 'Zatiaľ nesynchronizované') + '</p>' +
+    whoami();
+    h += '<p class="mut sm">Prihlásený: <b>' + esc(uname(auth.email)) + '</b><br>' + (st.last ? 'Posledná synchronizácia: ' + new Date(st.last).toLocaleTimeString('sk-SK', { hour: '2-digit', minute: '2-digit' }) : 'Zatiaľ nesynchronizované') + '</p>' +
       '<div class="btns"><button class="btn" data-sact="sync"' + (st.busy ? ' disabled' : '') + '>Synchronizovať</button><button class="btn alt" data-sact="out">Odhlásiť</button></div>' +
+      '<b>Zmena hesla</b><div class="inl"><input id="sy-newpw" type="password" placeholder="nové heslo (min. 8 znakov)" autocomplete="new-password"><button class="btn alt" data-sact="chpw">Zmeniť</button></div>' +
       '<b>Upozornenia na pozadí</b><p class="mut sm">Server pošle upozornenie v čase jedla aj vtedy, keď je appka zatvorená. Na iPhone musí byť appka pridaná na plochu.</p>' +
       '<div class="btns">' + (pushOn ? '<button class="btn alt" data-sact="pushoff">Vypnúť upozornenia na pozadí</button>' : '<button class="btn" data-sact="pushon">Zapnúť upozornenia na pozadí</button>') + '</div>';
+    if (admin) h += usersHtml();
   }
   if (st.msg) h += '<p class="sm">' + esc(st.msg) + '</p>';
   return h + '</section>';
@@ -167,19 +202,22 @@ function busy(p, ok) {
   st.busy = true; st.msg = '';
   return p.then(function () { if (ok) st.msg = ok; }).catch(function (e) { st.msg = e.message || String(e); }).then(function () { st.busy = false; P().render(); });
 }
+function val(id) { var e = document.getElementById(id); return e ? e.value : ''; }
 document.addEventListener('click', function (e) {
   var el = e.target.closest('[data-sact]'); if (!el || !ON) return;
-  var a = el.getAttribute('data-sact');
-  if (a === 'send') {
-    var em = ($('#sy-email') || {}).value || ''; st.email = em.trim();
-    if (!/^\S+@\S+\.\S+$/.test(st.email)) { st.msg = 'Zadajte platný e-mail.'; return P().render(); }
-    busy(gotrue('otp?redirect_to=' + encodeURIComponent(location.origin + location.pathname), { email: st.email, create_user: true }).then(function () { st.step = 'sent'; }), 'Odkaz odoslaný. Skontrolujte schránku (aj spam).');
-  } else if (a === 'back') { st.step = 'email'; P().render(); }
-  else if (a === 'apple') location.href = CFG.url + '/auth/v1/authorize?provider=apple&redirect_to=' + encodeURIComponent(location.origin + location.pathname);
+  var a = el.getAttribute('data-sact'), id = el.getAttribute('data-id');
+  if (a === 'login') { st.email = val('sy-user').trim(); busy(login(st.email, val('sy-pass')), 'Prihlásený.'); }
   else if (a === 'sync') busy(pull().then(function () { return push(0); }), 'Synchronizované.');
-  else if (a === 'out') { var tok = auth && auth.access_token; auth = null; cloud = null; saveAuth(); st.msg = 'Odhlásený. Dáta zostali v tomto zariadení.'; if (tok) gotrue('logout', {}, tok).catch(function () {}); P().render(); }
+  else if (a === 'out') { var tok = auth && auth.access_token; auth = null; cloud = null; admin = null; st.users = null; saveAuth(); st.msg = 'Odhlásený. Dáta zostali v tomto zariadení.'; if (tok) gotrue('logout', {}, tok).catch(function () {}); P().render(); }
+  else if (a === 'chpw') busy(changePw(val('sy-newpw')), 'Heslo bolo zmenené.');
   else if (a === 'pushon') busy(enablePush(), 'Upozornenia na pozadí sú zapnuté.');
   else if (a === 'pushoff') busy(disablePush(), 'Upozornenia na pozadí sú vypnuté.');
+  else if (a === 'uadd') {
+    var n = val('su-name').trim(), pw = val('su-pass');
+    if (!okName(n)) return busy(Promise.reject(new Error('Meno má 3 až 30 znakov (písmená, číslice, bodka, pomlčka, podčiarkovník).')));
+    busy(admFn('create', { username: n.toLowerCase(), password: pw }).then(loadUsers), 'Používateľ ' + n + ' bol vytvorený. Odovzdajte mu meno a dočasné heslo, nech si ho zmení.');
+  } else if (a === 'udel') busy(admFn('delete', { id: id }).then(loadUsers), 'Používateľ bol zmazaný aj s dátami.');
+  else if (a === 'upw') { var np = window.prompt ? window.prompt('Nové dočasné heslo (min. 8 znakov):') : ''; if (np) busy(admFn('password', { id: id, password: np }), 'Heslo bolo zmenené.'); }
 });
 function $(s) { return document.querySelector(s); }
 

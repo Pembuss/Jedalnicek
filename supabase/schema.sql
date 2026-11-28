@@ -36,6 +36,13 @@ create table if not exists public.push_sent (
   primary key (user_id, rule_id, d)
 );
 
+-- Správcovia (môžu vytvárať a mazať používateľov cez funkciu admin-users). Číta a píše len server.
+create table if not exists public.admins (
+  user_id uuid primary key references auth.users (id) on delete cascade
+);
+alter table public.admins enable row level security;
+revoke all on public.admins from anon, authenticated;
+
 create or replace function public.peze_touch() returns trigger
 language plpgsql as $$
 begin
