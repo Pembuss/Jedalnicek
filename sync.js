@@ -1,0 +1,196 @@
+/* PeZe – prihlásenie (e-mailový odkaz / Apple), synchronizácia a push upozornenia cez Supabase.
+   Bez vyplneného config.js appka beží len lokálne. Používa len fetch (žiadna knižnica). */
+(function () {
+'use strict';
+var CFG = window.PEZE_CFG || {};
+var ON = !!(CFG.url && CFG.anon);
+var AUTHK = 'peze.auth', PUSHK = 'peze.push';
+var KEYS = ['theme', 'plan', 'planDemo', 'persons', 'active', 'times', 'rem', 'train', 'log', 'water', 'pantry', 'checked', 'shop'];
+var auth = null, cloud = null, snap = {}, ready = false, pushOn = false;
+var st = { msg: '', busy: false, step: 'email', email: '', last: 0 };
+var tPush = null, tRules = null, lastRules = '';
+var P = function () { return window.PEZE; };
+var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+try { auth = JSON.parse(localStorage.getItem(AUTHK)); } catch (e) { auth = null; }
+try { pushOn = localStorage.getItem(PUSHK) === '1'; } catch (e) {}
+
+/* ---------- sieť ---------- */
+function saveAuth() { try { if (auth) localStorage.setItem(AUTHK, JSON.stringify(auth)); else localStorage.removeItem(AUTHK); } catch (e) {} }
+function setSession(j) {
+  auth = { access_token: j.access_token, refresh_token: j.refresh_token, expires_at: Date.now() + (j.expires_in || 3600) * 1000 - 30000, uid: j.user && j.user.id, email: j.user && j.user.email };
+  saveAuth();
+}
+function gotrue(path, body, token) {
+  var h = { apikey: CFG.anon, 'Content-Type': 'application/json' };
+  if (token) h.Authorization = 'Bearer ' + token;
+  else if (CFG.anon.indexOf('sb_') !== 0) h.Authorization = 'Bearer ' + CFG.anon; // nové kľúče sb_publishable_ nie sú JWT
+  return fetch(CFG.url + '/auth/v1/' + path, { method: 'POST', headers: h, body: JSON.stringify(body || {}) })
+    .then(function (r) { return r.text().then(function (t) { var j = t ? JSON.parse(t) : {}; if (!r.ok) throw new Error(j.msg || j.error_description || j.message || ('Chyba ' + r.status)); return j; }); });
+}
+function refresh() {
+  if (!auth || !auth.refresh_token) return Promise.reject(new Error('Prihláste sa znova.'));
+  return gotrue('token?grant_type=refresh_token', { refresh_token: auth.refresh_token }).then(setSession).catch(function (e) { auth = null; saveAuth(); throw e; });
+}
+function api(path, opt, retried) {
+  if (!auth) return Promise.reject(new Error('Nie ste prihlásený.'));
+  var pre = auth.expires_at < Date.now() ? refresh() : Promise.resolve();
+  return pre.then(function () {
+    opt = opt || {};
+    var h = { apikey: CFG.anon, Authorization: 'Bearer ' + auth.access_token, 'Content-Type': 'application/json' };
+    Object.keys(opt.headers || {}).forEach(function (k) { h[k] = opt.headers[k]; });
+    return fetch(CFG.url + '/rest/v1/' + path, { method: opt.method || 'GET', headers: h, body: opt.body ? JSON.stringify(opt.body) : undefined });
+  }).then(function (r) {
+    if (r.status === 401 && !retried) return refresh().then(function () { return api(path, opt, true); });
+    return r.text().then(function (t) {
+      var j = t ? JSON.parse(t) : null;
+      if (!r.ok) throw new Error((j && (j.message || j.hint)) || ('Chyba ' + r.status));
+      return j;
+    });
+  });
+}
+
+/* ---------- synchronizácia (posledná zmena kľúča vyhráva) ---------- */
+function payload() {
+  var S = P().S, d = { _ts: {} }, now = Date.now();
+  KEYS.forEach(function (k) { d[k] = S[k]; d._ts[k] = (S._ts && S._ts[k]) || now; });
+  return d;
+}
+function onSave() {
+  if (!ON || !ready) return;
+  var S = P().S; S._ts = S._ts || {};
+  var changed = false;
+  KEYS.forEach(function (k) {
+    var s = JSON.stringify(S[k]);
+    if (s !== snap[k]) { snap[k] = s; S._ts[k] = Date.now(); changed = true; }
+  });
+  if (changed && auth) { clearTimeout(tPush); tPush = setTimeout(function () { push(0); }, 2500); }
+  if (pushOn && auth) { clearTimeout(tRules); tRules = setTimeout(uploadRules, 4000); }
+}
+function pull() {
+  if (!ON || !auth) return Promise.resolve();
+  var S = P().S;
+  return api('households?select=id,rev,data&limit=1').then(function (rows) {
+    if (!rows.length) {
+      return api('households', { method: 'POST', headers: { Prefer: 'return=representation' }, body: { data: payload() } }).then(function (r) { cloud = { hid: r[0].id, rev: r[0].rev }; st.last = Date.now(); });
+    }
+    var r = rows[0], rd = r.data || {}, rts = rd._ts || {}, took = false, mine = false;
+    S._ts = S._ts || {};
+    KEYS.forEach(function (k) {
+      var lt = S._ts[k] || 0, rt = rts[k] || 0;
+      if (rt > lt && rd[k] !== undefined) { S[k] = rd[k]; S._ts[k] = rt; snap[k] = JSON.stringify(rd[k]); took = true; }
+      else if (lt > rt) mine = true;
+    });
+    cloud = { hid: r.id, rev: r.rev };
+    if (took) {
+      if (!S.persons.some(function (p) { return p.id === S.active; })) S.active = S.persons[0].id;
+      P().render();
+    }
+    st.last = Date.now();
+    return mine ? push(0) : null;
+  });
+}
+function push(n) {
+  if (!ON || !auth || !cloud) return Promise.resolve();
+  if (n > 2) return Promise.reject(new Error('Synchronizácia sa nepodarila (konflikt).'));
+  return api('households?id=eq.' + cloud.hid + '&rev=eq.' + cloud.rev, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: { data: payload(), rev: cloud.rev + 1 } }).then(function (r) {
+    if (!r.length) return pull().then(function () { return push(n + 1); });
+    cloud.rev = r[0].rev; st.last = Date.now();
+  });
+}
+
+/* ---------- prihlásenie ---------- */
+function handleHash() {
+  if (!/access_token=/.test(location.hash)) return Promise.resolve();
+  var q = {}; location.hash.slice(1).split('&').forEach(function (x) { var a = x.split('='); q[a[0]] = decodeURIComponent(a[1] || ''); });
+  history.replaceState(null, '', location.pathname + location.search);
+  return fetch(CFG.url + '/auth/v1/user', { headers: { apikey: CFG.anon, Authorization: 'Bearer ' + q.access_token } }).then(function (r) { return r.json(); }).then(function (u) {
+    setSession({ access_token: q.access_token, refresh_token: q.refresh_token, expires_in: +q.expires_in || 3600, user: u });
+  }).catch(function () {});
+}
+function u8(b64) {
+  var p = '='.repeat((4 - b64.length % 4) % 4), s = atob((b64 + p).replace(/-/g, '+').replace(/_/g, '/')), a = new Uint8Array(s.length);
+  for (var i = 0; i < s.length; i++) a[i] = s.charCodeAt(i);
+  return a;
+}
+
+/* ---------- push ---------- */
+function uploadRules() {
+  if (!auth || !pushOn) return Promise.resolve();
+  var rules = P().rules(), key = JSON.stringify(rules);
+  if (key === lastRules) return Promise.resolve();
+  var tz = 'Europe/Bratislava'; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || tz; } catch (e) {}
+  return api('reminders?on_conflict=user_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: { user_id: auth.uid, tz: tz, rules: rules } }).then(function () { lastRules = key; });
+}
+function enablePush() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return Promise.reject(new Error('Tento prehliadač nepodporuje push. Na iPhone pridajte appku na plochu (iOS 16.4 a novší).'));
+  if (!CFG.vapid) return Promise.reject(new Error('V config.js chýba verejný kľúč VAPID.'));
+  return Notification.requestPermission().then(function (perm) {
+    if (perm !== 'granted') throw new Error('Upozornenia nie sú povolené.');
+    return navigator.serviceWorker.ready;
+  }).then(function (reg) {
+    return reg.pushManager.getSubscription().then(function (s) { return s || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: u8(CFG.vapid) }); });
+  }).then(function (sub) {
+    var j = sub.toJSON();
+    return api('push_subs?on_conflict=endpoint', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: { user_id: auth.uid, endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth } });
+  }).then(function () { pushOn = true; try { localStorage.setItem(PUSHK, '1'); } catch (e) {} lastRules = ''; return uploadRules(); });
+}
+function disablePush() {
+  pushOn = false; try { localStorage.setItem(PUSHK, '0'); } catch (e) {}
+  var done = function () { return api('reminders?user_id=eq.' + auth.uid, { method: 'DELETE' }); };
+  if (!('serviceWorker' in navigator)) return done();
+  return navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (sub) {
+    if (!sub) return null;
+    var ep = sub.endpoint;
+    return sub.unsubscribe().then(function () { return api('push_subs?endpoint=eq.' + encodeURIComponent(ep), { method: 'DELETE' }); });
+  }).then(done);
+}
+
+/* ---------- vzhľad karty ---------- */
+function card() {
+  var h = '<section class="card"><b>Účet a synchronizácia</b>';
+  if (!ON) return h + '<p class="mut sm">Nie je nastavená. Vyplňte <code>config.js</code> podľa návodu <code>docs/NAVOD-SUPABASE.md</code>. Dovtedy appka beží len v tomto zariadení.</p></section>';
+  if (!auth) {
+    h += '<p class="mut sm">Prihláste sa a dáta sa budú synchronizovať medzi zariadeniami. Pošleme vám e-mail s prihlasovacím odkazom.</p>';
+    if (st.step === 'email') h += '<div class="inl"><input id="sy-email" type="email" inputmode="email" autocomplete="email" placeholder="váš@email" value="' + esc(st.email) + '"><button class="btn" data-sact="send"' + (st.busy ? ' disabled' : '') + '>Poslať odkaz</button></div>';
+    else h += '<p class="sm">Odkaz sme poslali na <b>' + esc(st.email) + '</b>. Otvorte e-mail a kliknite na odkaz <b>v tomto prehliadači</b>. Vrátite sa sem prihlásený.</p><button class="lnk" data-sact="back">Poslať znova alebo iný e-mail</button>';
+    if (CFG.apple) h += '<button class="btn alt" data-sact="apple">Prihlásiť cez Apple</button>';
+  } else {
+    h += '<p class="mut sm">Prihlásený: ' + esc(auth.email || '') + '<br>' + (st.last ? 'Posledná synchronizácia: ' + new Date(st.last).toLocaleTimeString('sk-SK', { hour: '2-digit', minute: '2-digit' }) : 'Zatiaľ nesynchronizované') + '</p>' +
+      '<div class="btns"><button class="btn" data-sact="sync"' + (st.busy ? ' disabled' : '') + '>Synchronizovať</button><button class="btn alt" data-sact="out">Odhlásiť</button></div>' +
+      '<b>Upozornenia na pozadí</b><p class="mut sm">Server pošle upozornenie v čase jedla aj vtedy, keď je appka zatvorená. Na iPhone musí byť appka pridaná na plochu.</p>' +
+      '<div class="btns">' + (pushOn ? '<button class="btn alt" data-sact="pushoff">Vypnúť upozornenia na pozadí</button>' : '<button class="btn" data-sact="pushon">Zapnúť upozornenia na pozadí</button>') + '</div>';
+  }
+  if (st.msg) h += '<p class="sm">' + esc(st.msg) + '</p>';
+  return h + '</section>';
+}
+function busy(p, ok) {
+  st.busy = true; st.msg = '';
+  return p.then(function () { if (ok) st.msg = ok; }).catch(function (e) { st.msg = e.message || String(e); }).then(function () { st.busy = false; P().render(); });
+}
+document.addEventListener('click', function (e) {
+  var el = e.target.closest('[data-sact]'); if (!el || !ON) return;
+  var a = el.getAttribute('data-sact');
+  if (a === 'send') {
+    var em = ($('#sy-email') || {}).value || ''; st.email = em.trim();
+    if (!/^\S+@\S+\.\S+$/.test(st.email)) { st.msg = 'Zadajte platný e-mail.'; return P().render(); }
+    busy(gotrue('otp?redirect_to=' + encodeURIComponent(location.origin + location.pathname), { email: st.email, create_user: true }).then(function () { st.step = 'sent'; }), 'Odkaz odoslaný. Skontrolujte schránku (aj spam).');
+  } else if (a === 'back') { st.step = 'email'; P().render(); }
+  else if (a === 'apple') location.href = CFG.url + '/auth/v1/authorize?provider=apple&redirect_to=' + encodeURIComponent(location.origin + location.pathname);
+  else if (a === 'sync') busy(pull().then(function () { return push(0); }), 'Synchronizované.');
+  else if (a === 'out') { var tok = auth && auth.access_token; auth = null; cloud = null; saveAuth(); st.msg = 'Odhlásený. Dáta zostali v tomto zariadení.'; if (tok) gotrue('logout', {}, tok).catch(function () {}); P().render(); }
+  else if (a === 'pushon') busy(enablePush(), 'Upozornenia na pozadí sú zapnuté.');
+  else if (a === 'pushoff') busy(disablePush(), 'Upozornenia na pozadí sú vypnuté.');
+});
+function $(s) { return document.querySelector(s); }
+
+function init() {
+  if (!ON) return;
+  var S = P().S; S._ts = S._ts || {};
+  KEYS.forEach(function (k) { snap[k] = JSON.stringify(S[k]); });
+  ready = true;
+  handleHash().then(function () { P().render(); return pull(); }).then(function () { P().render(); return pushOn ? uploadRules() : null; }).catch(function (e) { st.msg = e.message; });
+  setInterval(function () { if (!document.hidden) pull().catch(function () {}); }, 60000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) pull().catch(function () {}); });
+}
+window.PEZE_SYNC = { card: card, init: init, onSave: onSave, _test: { payload: payload } };
+})();
