@@ -5,7 +5,9 @@
 var CFG = window.PEZE_CFG || {};
 var ON = !!(CFG.url && CFG.anon);
 var AUTHK = 'peze.auth', PUSHK = 'peze.push';
-var KEYS = ['theme', 'plan', 'planDemo', 'persons', 'active', 'times', 'rem', 'train', 'log', 'water', 'pantry', 'checked', 'shop'];
+var KEYS = ['plan', 'planDemo', 'persons', 'times', 'log', 'water', 'pantry', 'checked', 'shop'];
+var MAPKEYS = ['log', 'water', 'pantry', 'checked']; // zlučujú sa po záznamoch, aby sa zápisy viacerých členov nestratili
+var base = {};
 var auth = null, cloud = null, admin = null, snap = {}, ready = false, pushOn = false;
 var st = { msg: '', busy: false, email: '', last: 0, users: null };
 var tPush = null, tRules = null, lastRules = '';
@@ -70,15 +72,23 @@ function pull() {
   if (!ON || !auth) return Promise.resolve();
   var S = P().S;
   return api('households?select=id,rev,data&limit=1').then(function (rows) {
-    if (!rows.length) {
-      return api('households', { method: 'POST', headers: { Prefer: 'return=representation' }, body: { data: payload() } }).then(function (r) { cloud = { hid: r[0].id, rev: r[0].rev }; st.last = Date.now(); });
-    }
+    if (!rows.length) throw new Error('Váš účet zatiaľ nepatrí do žiadnej domácnosti. Požiadajte správcu.');
     var r = rows[0], rd = r.data || {}, rts = rd._ts || {}, took = false, mine = false;
     S._ts = S._ts || {};
-    KEYS.forEach(function (k) {
-      var lt = S._ts[k] || 0, rt = rts[k] || 0;
-      if (rt > lt && rd[k] !== undefined) { S[k] = rd[k]; S._ts[k] = rt; snap[k] = JSON.stringify(rd[k]); took = true; }
-      else if (lt > rt) mine = true;
+    if (!rd._ts) { KEYS.forEach(function (k) { S._ts[k] = Date.now(); snap[k] = JSON.stringify(S[k]); }); mine = true; }
+    else KEYS.forEach(function (k) {
+      var lt = S._ts[k] || 0, rt = rts[k] || 0, remoteHas = rd[k] !== undefined;
+      var localDirty = base[k] !== undefined && snap[k] !== base[k];
+      var remoteChanged = remoteHas && base[k] !== undefined && JSON.stringify(rd[k]) !== base[k];
+      if (MAPKEYS.indexOf(k) >= 0 && localDirty && remoteChanged) {
+        var m = JSON.parse(JSON.stringify(rd[k])), lo = S[k] || {}, bo = JSON.parse(base[k]) || {};
+        Object.keys(lo).forEach(function (x) { if (JSON.stringify(lo[x]) !== JSON.stringify(bo[x])) m[x] = lo[x]; });
+        Object.keys(bo).forEach(function (x) { if (!(x in lo)) delete m[x]; });
+        S[k] = m; S._ts[k] = Math.max(lt, rt) + 1; snap[k] = JSON.stringify(m); took = true; mine = true;
+      } else if (rt > lt && remoteHas) {
+        S[k] = rd[k]; S._ts[k] = rt; snap[k] = JSON.stringify(rd[k]); base[k] = snap[k]; took = true;
+      } else if (lt > rt) mine = true;
+      else if (remoteHas) base[k] = JSON.stringify(rd[k]);
     });
     cloud = { hid: r.id, rev: r.rev };
     if (took) {
@@ -95,6 +105,7 @@ function push(n) {
   return api('households?id=eq.' + cloud.hid + '&rev=eq.' + cloud.rev, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: { data: payload(), rev: cloud.rev + 1 } }).then(function (r) {
     if (!r.length) return pull().then(function () { return push(n + 1); });
     cloud.rev = r[0].rev; st.last = Date.now();
+    KEYS.forEach(function (k) { base[k] = JSON.stringify(P().S[k]); });
   });
 }
 
@@ -173,7 +184,7 @@ function whoami() { if (admin !== null || !auth) return; admin = false; admFn('w
 
 /* ---------- vzhľad karty ---------- */
 function usersHtml() {
-  var h = '<b>Správa používateľov</b><p class="mut sm">Každý používateľ má vlastné meno a heslo a vlastné dáta.</p>';
+  var h = '<b>Správa používateľov</b><p class="mut sm">Každý používateľ má vlastné meno a heslo. Všetci zdieľajú jednu domácnosť (plán, osoby, nákup).</p>';
   (st.users || []).forEach(function (u) {
     h += '<div class="prow"><span>' + esc(u.username) + (u.admin ? ' <em class="tag">správca</em>' : '') + '</span><button class="lnk" data-sact="upw" data-id="' + u.id + '">nové heslo</button>' + (u.id === auth.uid ? '<span></span>' : '<button class="lnk" data-sact="udel" data-id="' + u.id + '">zmazať</button>') + '</div>';
   });

@@ -46,8 +46,19 @@ Deno.serve(async (req) => {
     const name = String(body.username ?? "").toLowerCase();
     if (!NAME.test(name)) return json({ error: "Neplatné meno (3 až 30 znakov: a-z, 0-9, . _ -)." }, 400);
     if (pw.length < 8) return json({ error: "Heslo musí mať aspoň 8 znakov." }, 400);
-    const { error } = await sb.auth.admin.createUser({ email: `${name}@peze.invalid`, password: pw, email_confirm: true });
+    const { data: created, error } = await sb.auth.admin.createUser({ email: `${name}@peze.invalid`, password: pw, email_confirm: true });
     if (error) return json({ error: /already|exists|registered/i.test(error.message) ? "Používateľ s týmto menom už existuje." : error.message }, 400);
+    // Nový používateľ vstúpi do domácnosti správcu (ak ešte neexistuje, vytvorí sa).
+    const { data: mem } = await sb.from("members").select("household_id").eq("user_id", caller.id).maybeSingle();
+    let hid = mem?.household_id as string | undefined;
+    if (!hid) {
+      const { data: h, error: he } = await sb.from("households").insert({}).select("id").single();
+      if (he) return json({ error: he.message }, 500);
+      hid = h.id as string;
+      await sb.from("members").insert({ user_id: caller.id, household_id: hid });
+    }
+    const { error: me } = await sb.from("members").insert({ user_id: created.user!.id, household_id: hid });
+    if (me) return json({ error: me.message }, 500);
     return json({ ok: true });
   }
   if (body.action === "delete") {

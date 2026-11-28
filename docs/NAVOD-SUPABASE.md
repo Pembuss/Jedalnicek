@@ -8,10 +8,10 @@ Tajné hodnoty (súkromný VAPID kľúč, CRON_SECRET) sú len v Supabase.
 - Prihlasuje sa menom a heslom. Žiadne e-maily sa neposielajú. Meno sa na serveri ukladá ako `meno@peze.invalid`.
 - Účty vytvára správca v appke: Viac → Účet a synchronizácia → Správa používateľov (pridanie, zmazanie, nové heslo).
 - Verejná registrácia je vypnutá.
-- Každý používateľ má vlastné dáta (plán, osoby, nákup, váhu). Heslo si môže zmeniť sám (min. 8 znakov).
+- Všetci používatelia zdieľajú jednu domácnosť (plán, osoby, nákup, váha). Téma, aktívna osoba a nastavenie upozornení sú pre každé zariadenie zvlášť. Heslo si môže každý zmeniť sám (min. 8 znakov).
 
 ## Súčasti servera
-- Tabuľky `households`, `reminders`, `push_subs`, `push_sent`, `admins` s RLS (`supabase/schema.sql`).
+- Tabuľky `households`, `members`, `admins`, `reminders`, `push_subs`, `push_sent` s RLS (`supabase/schema.sql`).
 - Plánovač `peze-reminders` každú minútu (`supabase/cron.sql` je šablóna) a funkcia `send-reminders`.
 - Funkcia `admin-users` na správu používateľov (len správca).
 
