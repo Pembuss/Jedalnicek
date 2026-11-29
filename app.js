@@ -558,7 +558,7 @@ document.addEventListener('click', function (e) {
   var ab = e.target.closest('.acc > b'); if (ab) { S.accopen = S.accopen || {}; S.accopen[ab.textContent] = !S.accopen[ab.textContent]; render(); return; }
   var el = e.target.closest('[data-act]'); if (!el) return;
   var a = el.getAttribute('data-act'), D = el.dataset, p = person();
-  if (a === 'go') { closeSheet(); S.view = D.v; render(); window.scrollTo(0, 0); }
+  if (a === 'go') { closeSheet(); S.view = D.v; render(); var sc = $('#scroll'); if (sc) sc.scrollTop = 0; }
   else if (a === 'verchk') {
     var vs = $('#verst'), cur = window.PEZE_VERSION || {};
     if (vs) vs.textContent = 'Kontrolujem…';
