@@ -9,7 +9,7 @@ var ico = function (n, c) { return U().ico(n, c); };
 var tab = function (n) { return U().tab(n); };
 var fx = function (n, d) { return U().fx(n, d); };
 var SECNAME = {}; SECTIONS.forEach(function (x) { SECNAME[x[0]] = x[1]; });
-var SECICON = { ovocie: 'apple', pecivo: 'bread', mliecne: 'milk', maso: 'ham', ryby: 'fish', mrazene: 'frozen', spajza: 'can', korenie: 'bottle', napoje: 'water', sladke: 'bar', doplnky: 'drink', drogeria: 'tube', domacnost: 'spray', ine: 'box' };
+var SECICON = { ovocie: 'apple', pecivo: 'loaf', mliecne: 'milk', maso: 'steak', ryby: 'fish', mrazene: 'frozen', spajza: 'can', korenie: 'spice', napoje: 'water', sladke: 'chocolate', doplnky: 'drink', drogeria: 'soap', domacnost: 'spray', ine: 'box' };
 var ST = { have: 'Mám', low: 'Dochádza', out: 'Došlo' };
 var UNITS = ['ks', 'g', 'kg', 'l', 'bal'];
 var query = '', flt = 'all', scanner = null, wake = null, cache = {}, sim = [];

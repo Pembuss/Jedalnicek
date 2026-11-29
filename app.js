@@ -162,6 +162,7 @@ function render() {
     return '<button class="' + (S.view === t[0] ? 'on' : '') + '" data-act="go" data-v="' + t[0] + '">' + tab(t[1]) + '<span>' + t[2] + '</span></button>';
   }).join('');
   save();
+  var vv = window.PEZE_VERSION || {}, ve = $('#ver'); if (ve) ve.textContent = 'PeZe ' + (vv.v || '?') + (vv.build ? ' · ' + vv.build : '');
   if (window.PEZE_SHOP) PEZE_SHOP.applyWake();
 }
 
@@ -282,6 +283,8 @@ function moreView() {
 
   h += '<section class="card"><b>Plán</b><p class="mut sm">Aktuálny: ' + esc(S.plan.name || 'bez názvu') + (S.planDemo ? ' (ukážka)' : '') + '. Súbor s jedálničkom je súkromný a nahráva sa len tu, do vášho zariadenia.</p><div class="btns"><label class="btn alt filebtn">Importovať plán<input type="file" accept="application/json,.json" data-bind="impplan"></label><button class="btn alt" data-act="expplan">Exportovať plán</button></div><button class="lnk" data-act="demoplan">Vrátiť ukážkový plán</button></section>';
   h += '<section class="card"><b>Dáta</b><div class="btns"><button class="btn alt" data-act="expall">Zálohovať všetko</button><label class="btn alt filebtn">Obnoviť zo zálohy<input type="file" accept="application/json,.json" data-bind="impall"></label></div></section>';
+  var vi = window.PEZE_VERSION || {}, sa = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone;
+  h += '<section class="card"><b>Verzia aplikácie</b><p><b>' + esc(vi.v || '?') + '</b> · zostavenie ' + esc(vi.build || '?') + (vi.rev ? ' (' + esc(vi.rev) + ')' : '') + '</p><p class="mut sm">' + (sa ? 'Spustené z plochy' : 'Spustené v prehliadači') + ' · ' + esc(location.host || 'lokálne') + '</p><div class="btns"><button class="btn" data-act="verchk">Skontrolovať aktualizáciu</button><button class="btn alt" data-act="verreload">Obnoviť appku</button></div><p class="sm" id="verst"></p></section>';
   h += '<section class="card note"><b>Dôležité</b><p class="mut sm">PeZe je pomôcka na organizáciu jedálnička a nenahrádza radu lekára alebo nutričného terapeuta. Náhrady surovín sú návrhy v rámci rovnakej skupiny. Pri alergiách, ochoreniach, tehotenstve a u detí sa riaďte odporúčaniami odborníka.</p></section>';
   return h;
 }
@@ -482,6 +485,20 @@ document.addEventListener('click', function (e) {
   var el = e.target.closest('[data-act]'); if (!el) return;
   var a = el.getAttribute('data-act'), D = el.dataset, p = person();
   if (a === 'go') { closeSheet(); S.view = D.v; render(); window.scrollTo(0, 0); }
+  else if (a === 'verchk') {
+    var vs = $('#verst'), cur = window.PEZE_VERSION || {};
+    if (vs) vs.textContent = 'Kontrolujem…';
+    fetch('version.js?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
+      var v = (t.match(/v:\s*'([^']+)'/) || [])[1], b = (t.match(/build:\s*'([^']+)'/) || [])[1];
+      if (vs) vs.textContent = (v === cur.v && b === cur.build) ? 'Používate najnovšiu verziu (' + v + ').' : 'Na serveri je novšia verzia ' + v + ' (' + b + '). Ťuknite na Obnoviť appku.';
+    }).catch(function () { if (vs) vs.textContent = 'Kontrola sa nepodarila. Skontrolujte pripojenie.'; });
+  }
+  else if (a === 'verreload') {
+    var done = function () { location.reload(); };
+    Promise.resolve(window.caches ? caches.keys().then(function (k) { return Promise.all(k.map(function (n) { return caches.delete(n); })); }) : 0)
+      .then(function () { return navigator.serviceWorker ? navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }) : 0; })
+      .then(done, done);
+  }
   else if (a === 'pmenu') openPersonMenu();
   else if (a === 'setactive2') { S.active = D.id; closeSheet(); render(); toast('Zobrazené: ' + person().name); }
   else if (a === 'ren') openRename(D.id);

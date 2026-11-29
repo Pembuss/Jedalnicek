@@ -244,3 +244,5 @@ details summary{cursor:pointer;font-weight:700;color:var(--accent);padding:6px 0
 details{border-top:1px solid var(--line)}
 input[type=search]{flex:1}
 .nrow .tmore{position:static;width:34px;height:34px;display:grid;place-items:center;justify-self:end}
+
+.ver{display:block;width:100%;text-align:center;font-size:11px;color:var(--muted);padding:2px 0 12px;opacity:.85}
