@@ -5,8 +5,8 @@
 var CFG = window.PEZE_CFG || {};
 var ON = !!(CFG.url && CFG.anon);
 var AUTHK = 'peze.auth', PUSHK = 'peze.push';
-var KEYS = ['plan', 'planDemo', 'persons', 'times', 'log', 'water', 'pantry', 'checked', 'shop'];
-var MAPKEYS = ['log', 'water', 'pantry', 'checked']; // zlučujú sa po záznamoch, aby sa zápisy viacerých členov nestratili
+var KEYS = ['plan', 'planDemo', 'persons', 'times', 'log', 'water', 'pantry', 'items', 'manual', 'ticks', 'stores', 'nset', 'planAdd', 'trip', 'lastTrip'];
+var MAPKEYS = ['log', 'water', 'pantry', 'items', 'manual', 'ticks']; // zlučujú sa po záznamoch, aby sa zápisy viacerých členov nestratili
 var base = {};
 var auth = null, cloud = null, admin = null, snap = {}, ready = false, pushOn = false;
 var st = { msg: '', busy: false, email: '', last: 0, users: null };
@@ -171,7 +171,7 @@ function login(u, pw) {
   if (!okName(u)) return Promise.reject(new Error('Meno má 3 až 30 znakov (písmená, číslice, bodka, pomlčka, podčiarkovník).'));
   return gotrue('token?grant_type=password', { email: mail(u), password: pw }).then(setSession).catch(function (e) {
     throw new Error(/invalid|credentials/i.test(e.message) ? 'Nesprávne meno alebo heslo.' : e.message);
-  }).then(function () { admin = null; return pull(); });
+  }).then(function () { admin = null; return pull(); }).then(function () { P().linkUser(uname(auth.email)); });
 }
 function changePw(pw) {
   if (String(pw).length < 8) return Promise.reject(new Error('Heslo musí mať aspoň 8 znakov.'));
@@ -237,9 +237,9 @@ function init() {
   var S = P().S; S._ts = S._ts || {};
   KEYS.forEach(function (k) { snap[k] = JSON.stringify(S[k]); });
   ready = true;
-  handleHash().then(function () { P().render(); return pull(); }).then(function () { P().render(); return pushOn ? uploadRules() : null; }).catch(function (e) { st.msg = e.message; });
+  handleHash().then(function () { P().render(); return pull(); }).then(function () { if (auth) P().linkUser(uname(auth.email)); P().render(); return pushOn ? uploadRules() : null; }).catch(function (e) { st.msg = e.message; });
   setInterval(function () { if (!document.hidden) pull().catch(function () {}); }, 60000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) pull().catch(function () {}); });
 }
-window.PEZE_SYNC = { card: card, init: init, onSave: onSave, _test: { payload: payload } };
+window.PEZE_SYNC = { card: card, init: init, onSave: onSave, user: function () { return auth ? uname(auth.email) : ''; }, _test: { payload: payload } };
 })();
