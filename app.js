@@ -5,6 +5,9 @@ var KEY = 'peze.v1';
 var THEMES = {
   zahrada: { name: 'Záhrada', desc: 'Mäkké tvary, svieža zelená, citrónový akcent.', color: '#f1f4ea', sw: ['#2f6b4f', '#d9e86b', '#f1f4ea'] },
   trening: { name: 'Tréning', desc: 'Tmavá indigová, koralový akcent, prstenec dňa.', color: '#1b1f3a', sw: ['#1b1f3a', '#ff7a59', '#f2e3c8'] },
+  ladova: { name: 'Ľadová', desc: 'Mäkké svetlé plochy, tyrkysový akcent, záložky ako v zložke.', color: '#e4e9ee', sw: ['#e4e9ee', '#1fa8e6', '#3b4553'] },
+  medena: { name: 'Medená', desc: 'Tmavozelená a kovová meď, tenké písmo.', color: '#0d3b32', sw: ['#0d3b32', '#c98a5e', '#ecd8c4'] },
+  kosik: { name: 'Košík', desc: 'Šedý minimalizmus ako v obchode, mriežka kategórií.', color: '#f2f2f2', sw: ['#f2f2f2', '#454545', '#e0e0e0'] },
   listok: { name: 'Jedálny lístok', desc: 'Ostré linky, kobaltová modrá, pastelové štítky.', color: '#f7f6f2', sw: ['#f7f6f2', '#2f4bd8', '#ffd23f'] }
 };
 var ACT = [['1.2', 'Sedavé (bez cvičenia)'], ['1.375', 'Ľahká aktivita (1–3× týždenne)'], ['1.55', 'Stredná aktivita (3–5× týždenne)'], ['1.725', 'Vysoká aktivita (6–7× týždenne)']];
@@ -155,9 +158,13 @@ function render() {
   var titles = { dnes: 'Dnes', tyzden: 'Týždeň', nakup: 'Nákup', ludia: 'Ľudia', viac: 'Viac' };
   var p = person(), d = new Date();
   var sub = S.view === 'dnes' ? DAYS[dIdx(d)] + ' · ' + d.getDate() + '. ' + (d.getMonth() + 1) + '.' : S.view === 'ludia' ? 'Porcie a obmedzenia' : S.view === 'nakup' ? 'Zásoby a zoznam pre domácnosť' : S.view === 'tyzden' ? 'Cyklus od pondelka' : 'Vzhľad a nastavenia';
-  $('#top').innerHTML = '<div><small>' + esc(sub) + '</small><h1>' + titles[S.view] + '</h1></div>' +
+  var acts = '';
+  if (S.view === 'nakup') acts = '<button class="hbtn" data-nact="focusq" aria-label="Hľadať">' + tab('search') + '</button><button class="fab" data-nact="add" aria-label="Pridať tovar">' + tab('plus') + '</button>';
+  else if (S.view === 'ludia') acts = '<button class="fab" data-act="addp" aria-label="Pridať osobu">' + tab('plus') + '</button>';
+  $('#top').innerHTML = '<div class="ttl"><small>' + esc(sub) + '</small><h1>' + titles[S.view] + '</h1></div><div class="hact">' + acts + '</div>' +
     '<button class="av" data-act="pmenu" aria-label="Vybrať osobu">' + esc((p.name || '?').charAt(0).toUpperCase()) + (S.persons.length > 1 ? '<i>' + S.persons.length + '</i>' : '') + '</button>';
   $('#view').innerHTML = VIEWS[S.view]();
+  if (S.view === 'viac' && layoutOf() === 'market') [].forEach.call($('#view').children, function (el) { if (el.classList.contains('card')) { el.classList.add('acc'); var b = el.querySelector(':scope > b'); if (b && S.accopen && S.accopen[b.textContent]) el.classList.add('acc-open'); } });
   $('#tabs').innerHTML = [['dnes', 'today', 'Dnes'], ['tyzden', 'week', 'Týždeň'], ['nakup', 'shop', 'Nákup'], ['ludia', 'people', 'Ľudia'], ['viac', 'more', 'Viac']].map(function (t) {
     return '<button class="' + (S.view === t[0] ? 'on' : '') + '" data-act="go" data-v="' + t[0] + '">' + tab(t[1]) + '<span>' + t[2] + '</span></button>';
   }).join('');
@@ -191,26 +198,67 @@ function weighCard(p) {
   return '<section class="card"><b>Piatkové vážanie</b><p class="mut">Váž sa nalačno po ranej toalete.</p><div class="inl"><input id="wkg" type="number" inputmode="decimal" step="0.1" placeholder="kg" value="' + w + '"><button class="btn" data-act="addw">Uložiť váhu</button></div></section>';
 }
 
+/* ---------- rozloženie obrazovky podľa vzhľadu ---------- */
+function layoutOf() { return ({ ladova: 'table', medena: 'cards', kosik: 'market' })[S.theme] || 'classic'; }
+function heroHtml(c) {
+  var p = c.p, nxt = c.nxt, ms = c.ms, done = c.done, di = c.di;
+  if (!nxt) return '<section class="hero fin"><div class="hl"><small>Dnes</small><div class="hname">Hotovo</div><div class="hmsg">Všetky jedlá sú vybavené. Zajtra pokračujeme.</div></div><div class="ring" style="--p:100"><div><small>' + done + ' z ' + ms.length + '</small><b>✓</b><span>splnené</span></div></div></section>';
+  var pct = Math.round(done / ms.length * 100);
+  return '<section class="hero"><div class="hl"><small>Nasleduje</small><div class="hname">' + nxt.name + '</div><div class="ht">' + nxt.t + '</div>' +
+    '<div class="hmsg">' + until(mins(nxt.t)) + '</div></div>' +
+    '<div class="ring" style="--p:' + pct + '"><div><small>' + done + ' z ' + ms.length + '</small><b>' + nxt.t + '</b><span>' + until(mins(nxt.t)) + '</span></div></div>' +
+    plateHtml(nxt.items) +
+    '<div class="chips">' + (nxt.items.some(function (i) { return i.id === 'napoj'; }) ? '<span>Najprv NÁPOJ</span>' : '') + '<span>×' + fx(mult(p)) + ' ' + esc(p.name) + '</span></div>' +
+    '<div class="btns"><button class="btn" data-act="done" data-slot="' + nxt.slot + '" data-d="' + di + '">Zjedené</button><button class="btn alt" data-act="meal" data-slot="' + nxt.slot + '" data-d="' + di + '">Detail</button></div></section>';
+}
+function dnesClassic(c) {
+  return heroHtml(c) + '<div class="list">' + c.ms.map(function (m) { return mealRow(m, c.date, c.p); }).join('') + '</div>' + waterCard(c.p, c.date);
+}
+/* Ľadová: tabuľka s filtrom ako záložky v zložke, stavom a bodkami postupu */
+function tblRow(m, date, p, toggle) {
+  var st = S.log[logKey(date, m.slot, p.id)], sw = m.items.some(function (i) { return i.from; }), at = ' data-slot="' + m.slot + '" data-d="' + m.di + '"';
+  return '<div class="trow ' + (st || '') + '">' + (toggle ? '<button class="tchk' + (st === 'done' ? ' on' : '') + '" data-act="done"' + at + ' aria-label="Zjedené">' + (st === 'done' ? tab('check') : '') + '</button>' : '<span class="tchk off"></span>') +
+    '<span class="tt">' + m.t + '</span><button class="tn" data-act="meal"' + at + '><b>' + m.name + (sw ? '<em class="tag">zámena</em>' : '') + '</b><i>' + esc(summary(m.items)) + '</i></button>' +
+    '<span class="ts ' + (st || 'todo') + '">' + (st === 'done' ? 'Zjedené' : st === 'skip' ? 'Preskočené' : 'Čaká') + '</span><button class="tin" data-act="meal"' + at + ' aria-label="Detail">i</button></div>';
+}
+function tblHead() { return '<div class="thead"><span></span><span>Čas</span><span>Jedlo</span><span>Stav</span><span></span></div>'; }
+function dnesTable(c) {
+  var f = S.mf || 'all', st = function (m) { return S.log[logKey(c.date, m.slot, c.p.id)]; };
+  var todo = c.ms.filter(function (m) { return !st(m); }).length, rows = c.ms.filter(function (m) { return f === 'all' || (f === 'done' ? st(m) : !st(m)); });
+  var h = heroHtml(c) + '<section class="tbl"><div class="ftabs">' + [['all', 'Všetky', c.ms.length], ['todo', 'Čaká', todo], ['done', 'Vybavené', c.ms.length - todo]].map(function (t) { return '<button class="ft ' + (f === t[0] ? 'on' : '') + '" data-act="mf" data-f="' + t[0] + '">' + t[1] + ' <em>' + t[2] + '</em></button>'; }).join('') + '</div>' + tblHead() +
+    (rows.length ? rows.map(function (m) { return tblRow(m, c.date, c.p, true); }).join('') : '<p class="mut pad">Nič v tomto zozname.</p>') +
+    '<div class="pdots">' + c.ms.map(function (m) { return '<i class="' + (st(m) ? 'on' : '') + '"></i>'; }).join('') + '</div></section>';
+  return h + waterCard(c.p, c.date);
+}
+/* Medená: veľké medené karty, dlaždice so súhrnom a biely zoznam so šípkami */
+function dnesCards(c) {
+  var nxt = c.nxt, p = c.p, k = c.date + '|' + p.id, ml = S.water[k] || 0, goal = waterGoal(p), cnt = window.PEZE_SHOP ? PEZE_SHOP.counts() : { list: 0, low: 0 };
+  var h = nxt ? '<section class="ccard"><span class="cico">' + ico(mainIcon(nxt.items)) + '</span><div class="ctx"><small>Nasleduje</small><b>' + nxt.name + '</b><span>' + nxt.t + ' · ' + until(mins(nxt.t)) + '</span><i>' + esc(summary(nxt.items)) + '</i></div><button class="cbtn" data-act="done" data-slot="' + nxt.slot + '" data-d="' + c.di + '" aria-label="Zjedené">' + tab('check') + '</button></section>'
+    : '<section class="ccard"><span class="cico">' + tab('check') + '</span><div class="ctx"><small>Dnes</small><b>Hotovo</b><span>Všetky jedlá sú vybavené.</span></div></section>';
+  h += '<section class="ccard cw"><span class="cico">' + tab('drop') + '</span><div class="ctx"><small>Pitný režim</small><b>' + fx(ml / 1000, 1) + ' / ' + fx(goal, 1) + ' l</b><div class="bar"><span style="width:' + Math.min(100, ml / (goal * 1000) * 100) + '%"></span></div></div><div class="cpills"><button data-act="water" data-ml="200">+200</button><button data-act="water" data-ml="330">+330</button></div></section>';
+  h += '<div class="stats"><button class="stat" data-act="go" data-v="tyzden"><b>' + c.done + '/' + c.ms.length + '</b><span>Zjedené</span></button><button class="stat" data-act="go" data-v="nakup"><b>' + cnt.list + '</b><span>V nákupe</span></button><button class="stat" data-act="go" data-v="nakup"><b>' + cnt.low + '</b><span>Dochádza</span></button><button class="stat" data-act="go" data-v="viac"><b>' + (p.weights.length ? fx(p.weights[p.weights.length - 1].kg, 1) : '–') + '</b><span>Váha kg</span></button></div>';
+  return h + '<h3 class="sh2">Dnešné jedlá</h3><div class="list">' + c.ms.map(function (m) { return mealRow(m, c.date, p); }).join('') + '</div>';
+}
+/* Košík: vyhľadávanie, banner, vodorovný rad kariet jedál a „peňaženka“ pitného režimu */
+function dnesMarket(c) {
+  var p = c.p, k = c.date + '|' + p.id, ml = S.water[k] || 0, goal = waterGoal(p);
+  var h = '<button class="msearch" data-nact="focusq">' + tab('search') + '<span>Hľadať tovar alebo jedlo…</span></button>' + heroHtml(c) +
+    '<div class="sechead"><b>Dnešné jedlá</b><button data-act="go" data-v="tyzden">Zobraziť všetko</button></div><div class="hscroll">' +
+    c.ms.map(function (m) {
+      var st = S.log[logKey(c.date, m.slot, p.id)], at = ' data-slot="' + m.slot + '" data-d="' + m.di + '"';
+      return '<div class="mcard ' + (st || '') + '"><span class="mt">' + m.t + '</span><button class="mmain" data-act="meal"' + at + '><span class="mi">' + ico(mainIcon(m.items)) + '</span><b>' + m.name + '</b><i>' + esc(summary(m.items)) + '</i></button><button class="mplus" data-act="done"' + at + ' aria-label="Zjedené">' + (st === 'done' ? tab('check') : '+') + '</button></div>';
+    }).join('') + '</div>' +
+    '<section class="wallet"><small>Pitný režim</small><b>' + fx(ml / 1000, 1) + ' l</b><span class="mut sm">cieľ ' + fx(goal, 1) + ' l</span><div class="chipgrid"><button data-act="water" data-ml="100">+100</button><button data-act="water" data-ml="200">+200</button><button data-act="water" data-ml="330">+330</button><button data-act="water" data-ml="500">+500</button></div></section>';
+  return h;
+}
+
 var VIEWS = {
   dnes: function () {
     var p = person(), d = new Date(), date = dkey(d), di = dIdx(d), ms = dayMeals(di, p);
     ms.forEach(function (m) { m.di = di; });
     var now = nowMin(), done = ms.filter(function (m) { return S.log[logKey(date, m.slot, p.id)]; }).length;
-    var nxt = ms.filter(function (m) { return !S.log[logKey(date, m.slot, p.id)] && mins(m.t) >= now - 30; })[0];
-    var h = '';
-    if (nxt) {
-      var pct = Math.round(done / ms.length * 100);
-      h += '<section class="hero"><div class="hl"><small>Nasleduje</small><div class="hname">' + nxt.name + '</div><div class="ht">' + nxt.t + '</div>' +
-        '<div class="hmsg">' + until(mins(nxt.t)) + '</div></div>' +
-        '<div class="ring" style="--p:' + pct + '"><div><small>' + done + ' z ' + ms.length + '</small><b>' + nxt.t + '</b><span>' + until(mins(nxt.t)) + '</span></div></div>' +
-        plateHtml(nxt.items) +
-        '<div class="chips">' + (nxt.items.some(function (i) { return i.id === 'napoj'; }) ? '<span>Najprv NÁPOJ</span>' : '') + '<span>×' + fx(mult(p)) + ' ' + esc(p.name) + '</span></div>' +
-        '<div class="btns"><button class="btn" data-act="done" data-slot="' + nxt.slot + '" data-d="' + di + '">Zjedené</button><button class="btn alt" data-act="meal" data-slot="' + nxt.slot + '" data-d="' + di + '">Detail</button></div></section>';
-    } else {
-      h += '<section class="hero fin"><div class="hl"><small>Dnes</small><div class="hname">Hotovo</div><div class="hmsg">Všetky jedlá sú vybavené. Zajtra pokračujeme.</div></div><div class="ring" style="--p:100"><div><small>' + done + ' z ' + ms.length + '</small><b>✓</b><span>splnené</span></div></div></section>';
-    }
-    h += '<div class="list">' + ms.map(function (m) { return mealRow(m, date, p); }).join('') + '</div>';
-    h += waterCard(p, date);
+    var c = { p: p, date: date, di: di, ms: ms, done: done, nxt: ms.filter(function (m) { return !S.log[logKey(date, m.slot, p.id)] && mins(m.t) >= now - 30; })[0] };
+    var L = layoutOf(), h = L === 'table' ? dnesTable(c) : L === 'cards' ? dnesCards(c) : L === 'market' ? dnesMarket(c) : dnesClassic(c);
     if (di === 4) h += weighCard(p);
     if (S.planDemo) h += '<section class="card note"><b>Ukážkový plán</b><p class="mut">Zobrazuje sa vymyslený plán. Váš jedálniček nahráte v Viac → Plán.</p></section>';
     return h;
@@ -223,12 +271,13 @@ var VIEWS = {
     var days = DAYS_SHORT.map(function (n, i) { return '<button class="dchip ' + (i === wd ? 'on' : '') + (i === today ? ' td' : '') + '" data-act="wd" data-i="' + i + '"><span>' + n + '</span></button>'; }).join('');
     var h = '<div class="days">' + days + '</div><h2 class="dt">' + DAYS[wd] + ', ' + (wd + 1) + '. deň cyklu</h2>';
     var ln = S.plan.days[wd].lnote; if (ln) h += '<p class="mut pad">' + esc(ln) + '</p>';
-    h += '<div class="list">' + ms.map(function (m) { return mealRow(m, dkey(cur), p); }).join('') + '</div>';
+    if (layoutOf() === 'table') h += '<section class="tbl">' + tblHead() + ms.map(function (m) { return tblRow(m, dkey(cur), p, wd === today); }).join('') + '</section>';
+    else h += '<div class="list">' + ms.map(function (m) { return mealRow(m, dkey(cur), p); }).join('') + '</div>';
     return h;
   },
   nakup: function () { return window.PEZE_SHOP ? PEZE_SHOP.view() : ''; },
   ludia: function () {
-    var h = '<div class="list">';
+    var h = (layoutOf() === 'table' ? '<div class="thead tp"><span>Osoba</span><span>Porcia</span></div>' : '') + '<div class="list">';
     S.persons.forEach(function (p) {
       var t = target(p), m = mult(p), exn = p.ex.tags.length + p.ex.ings.length;
       h += '<div class="card person"><div class="pr"><span class="avl">' + esc(p.name.charAt(0).toUpperCase()) + '</span><div><b>' + esc(p.name) + (p.base ? ' <em class="tag">referenčná</em>' : '') + '</b><i>porcia ×' + fx(m) + (t ? ' · ~' + Math.round(t.t) + ' kcal/deň' : '') + '</i></div></div>' +
@@ -322,6 +371,7 @@ function openMeal(di, slot) {
   var ln = slot === 'l' && S.plan.days[di].lnote; if (ln) h += '<p class="mut sm pad0">' + esc(ln) + '</p>';
   h += '<p class="mut sm pad0">Gramáž mäsa a rýb je v surovom stave. Porcia ×' + fx(mult(p)) + ' (' + esc(p.name) + '). Ťuknutím na surovinu vyberiete náhradu.</p>';
   if (today) h += '<div class="btns"><button class="btn" data-act="done" data-slot="' + slot + '" data-d="' + di + '">' + (st === 'done' ? 'Zrušiť zjedené' : 'Zjedené') + '</button><button class="btn alt" data-act="skip" data-slot="' + slot + '" data-d="' + di + '">' + (st === 'skip' ? 'Zrušiť preskočenie' : 'Preskočiť') + '</button></div>';
+  h += '<button class="lnk pad0" data-act="pedit" data-slot="' + slot + '" data-d="' + di + '">Upraviť jedlo v pláne</button>';
   openSheet(h);
 }
 function openSub(id) {
@@ -372,6 +422,29 @@ function savePerson(f) {
   closeSheet(); render(); toast('Uložené');
 }
 
+function openPlanEdit(di, slot) {
+  var arr = (S.plan.days[di] || {})[slot] || [], nm = SLOTS.filter(function (s) { return s[0] === slot; })[0][1];
+  var opts = CAT_ORDER.map(function (k) { return '<option value="' + k + '">' + esc(CAT[k].n) + ' (' + CAT[k].u + ')</option>'; }).join('');
+  var h = '<div class="shh"><div><small>' + DAYS[di] + ' · úprava plánu</small><h2>' + nm + '</h2></div><button class="x" data-act="closesh" aria-label="Zavrieť">×</button></div><form id="pef" class="pf" data-d="' + di + '" data-slot="' + slot + '">';
+  h += arr.map(function (it, i) {
+    return '<div class="pe-row"><span class="pe-n">' + ico(CAT[it.i].ic) + esc(CAT[it.i].n) + '</span><input type="number" step="any" min="0" name="q' + i + '" value="' + it.q + '" aria-label="Množstvo"><span class="mut sm">' + (it.u || CAT[it.i].u) + '</span><label class="sw2"><input type="checkbox" name="d' + i + '"><span>zmazať</span></label></div>';
+  }).join('') || '<p class="mut sm">Jedlo je prázdne.</p>';
+  h += '<b>Pridať surovinu</b><div class="inl"><select name="addi"><option value="">– vyberte –</option>' + opts + '</select><input type="number" step="any" min="0" name="addq" placeholder="množstvo" style="max-width:110px"></div>' +
+    '<p class="mut sm">Zmena platí pre ' + DAYS[di].toLowerCase() + ' a ukladá sa do spoločného plánu. Zálohu celého plánu urobíte vo Viac → Plán.</p><button type="submit" class="btn">Uložiť</button></form>';
+  openSheet(h);
+}
+function savePlanEdit() {
+  var f = $('#pef'); if (!f) return;
+  var di = +f.getAttribute('data-d'), slot = f.getAttribute('data-slot'), arr = (S.plan.days[di] || {})[slot] || [], out = [];
+  arr.forEach(function (it, i) {
+    if (f.elements['d' + i].checked) return;
+    var q = parseFloat(f.elements['q' + i].value), n = clone(it); if (q >= 0) n.q = q; out.push(n);
+  });
+  var ai = f.elements.addi.value, aq = parseFloat(f.elements.addq.value);
+  if (ai && aq > 0) out.push({ i: ai, q: aq });
+  S.plan.days[di][slot] = out; S.planDemo = false;
+  closeSheet(); render(); toast('Jedlo upravené');
+}
 function openPersonMenu() {
   var h = '<div class="shh"><div><small>Osoba</small><h2>Zobraziť plán pre</h2></div><button class="x" data-act="closesh" aria-label="Zavrieť">×</button></div><div class="items">';
   S.persons.forEach(function (p) {
@@ -482,6 +555,7 @@ window.PEZE = { get S() { return S; }, render: render, toast: toast, rules: remi
 
 /* ---------- udalosti ---------- */
 document.addEventListener('click', function (e) {
+  var ab = e.target.closest('.acc > b'); if (ab) { S.accopen = S.accopen || {}; S.accopen[ab.textContent] = !S.accopen[ab.textContent]; render(); return; }
   var el = e.target.closest('[data-act]'); if (!el) return;
   var a = el.getAttribute('data-act'), D = el.dataset, p = person();
   if (a === 'go') { closeSheet(); S.view = D.v; render(); window.scrollTo(0, 0); }
@@ -499,6 +573,9 @@ document.addEventListener('click', function (e) {
       .then(function () { return navigator.serviceWorker ? navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }) : 0; })
       .then(done, done);
   }
+  else if (a === 'mf') { S.mf = D.f; render(); }
+  else if (a === 'pedit') openPlanEdit(+D.d, D.slot);
+  else if (a === 'pesave') savePlanEdit();
   else if (a === 'pmenu') openPersonMenu();
   else if (a === 'setactive2') { S.active = D.id; closeSheet(); render(); toast('Zobrazené: ' + person().name); }
   else if (a === 'ren') openRename(D.id);
@@ -526,7 +603,7 @@ document.addEventListener('click', function (e) {
   else if (a === 'demoplan') { S.plan = clone(DEMO_PLAN); S.planDemo = true; render(); }
   else if (a === 'expall') download('peze-zaloha.json', JSON.stringify(S));
 });
-document.addEventListener('submit', function (e) { if (e.target.id === 'pf') { e.preventDefault(); savePerson(e.target); } });
+document.addEventListener('submit', function (e) { if (e.target.id === 'pf') { e.preventDefault(); savePerson(e.target); } else if (e.target.id === 'pef') { e.preventDefault(); savePlanEdit(); } });
 document.addEventListener('change', function (e) {
   var el = e.target, b = el.getAttribute('data-bind'); if (!b) return;
   if (b === 'time') S.times[el.dataset.k] = el.value || DEFAULT_TIMES[el.dataset.k];
@@ -543,6 +620,8 @@ document.addEventListener('change', function (e) {
   save();
 });
 
+['gesturestart', 'gesturechange', 'gestureend'].forEach(function (g) { document.addEventListener(g, function (e) { e.preventDefault(); }, { passive: false }); });
+document.addEventListener('touchmove', function (e) { if (e.scale && e.scale !== 1) e.preventDefault(); }, { passive: false });
 render();
 if (window.PEZE_SHOP) window.PEZE_SHOP.init();
 if (window.PEZE_SYNC) window.PEZE_SYNC.init();

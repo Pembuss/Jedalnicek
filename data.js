@@ -46,7 +46,7 @@ var CAT = {
   knackebrot:{n:'Knäckebrot',g:'S',s:'bread',u:'g',ic:'crisp',t:['gluten'],k:'pecivo'},
   ryza:{n:'Ryža (varená)',g:'S',s:'bread',u:'g',ic:'bowl',k:'priloha'},
   zemiaky:{n:'Zemiaky',g:'S',s:'veg',u:'g',ic:'potato',k:'priloha'},
-  pohanka:{n:'Pohánka (varená)',g:'S',s:'bread',u:'g',ic:'bowl',k:'priloha'},
+  pohanka:{n:'Pohánka (varená)',g:'S',s:'bread',u:'g',ic:'groats',k:'priloha'},
   cestoviny:{n:'Cestoviny (varené)',g:'S',s:'bread',u:'g',ic:'pasta',t:['gluten'],k:'priloha'},
   ovsene_vlocky:{n:'Ovsené vločky',g:'S',s:'pantry',u:'g',ic:'oats',t:['gluten'],k:'priloha'},
   ovocie:{n:'Ovocie (podľa výberu)',g:'S',s:'veg',u:'ks',ic:'grapes',k:'ovocie',gPer:150},

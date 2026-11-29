@@ -19,6 +19,8 @@ var shopSec = { ovocie: 'veg', pecivo: 'bread' };
 function user() { return (window.PEZE_SYNC && PEZE_SYNC.user && PEZE_SYNC.user()) || 'ja'; }
 function today() { return U().dkey(new Date()); }
 function norm(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+var STID = {}; STAPLES.forEach(function (x) { STID[x[0]] = x; });
+function iconOf(it) { var st = !it.custom && STID[it.id]; return st ? st[3] : (it.ic || 'box'); }
 function items() { return Object.keys(S().items).map(function (k) { return S().items[k]; }); }
 function stateOf(it) { if (it.trk) return it.q <= 0 ? 'out' : (it.q <= (it.min || 0) ? 'low' : 'have'); return it.state || 'have'; }
 function fq(q, u) {
@@ -66,7 +68,7 @@ function buildList() {
   var rows = {}, T = S().ticks || {};
   items().forEach(function (it) {
     var st = stateOf(it);
-    if (st !== 'have') rows['i:' + it.id] = { key: 'i:' + it.id, kind: 'item', id: it.id, n: it.n, ic: it.ic, sec: it.cat, q: it.bq || 1, u: it.u, st: st, note: it.note || '', src: {} };
+    if (st !== 'have') rows['i:' + it.id] = { key: 'i:' + it.id, kind: 'item', id: it.id, n: it.n, ic: iconOf(it), sec: it.cat, q: it.bq || 1, u: it.u, st: st, note: it.note || '', src: {} };
   });
   var pa = S().planAdd, warn = [];
   if (pa) {
@@ -79,7 +81,7 @@ function buildList() {
         var n2 = l.q - (l.it.trk ? (l.it.q || 0) : 0); if (n2 <= 0.001) return;
         var k = 'i:' + l.it.id, r = rows[k];
         if (r) { r.q = Math.max(r.q, n2); r.src.plan = 1; }
-        else rows[k] = { key: k, kind: 'item', id: l.it.id, n: l.it.n, ic: l.it.ic, sec: l.it.cat, q: n2, u: l.it.u, st: stateOf(l.it), note: l.it.note || '', src: { plan: 1 } };
+        else rows[k] = { key: k, kind: 'item', id: l.it.id, n: l.it.n, ic: iconOf(l.it), sec: l.it.cat, q: n2, u: l.it.u, st: stateOf(l.it), note: l.it.note || '', src: { plan: 1 } };
       } else rows['p:' + ing] = { key: 'p:' + ing, kind: 'plan', id: ing, n: CAT[ing].n, ic: CAT[ing].ic, sec: sectionOfIng(ing), q: need, u: CAT[ing].u, st: 'plan', note: '', src: { plan: 1 } };
     });
   }
@@ -101,7 +103,7 @@ function view() {
 }
 function tileHtml(it) {
   var st = stateOf(it), sub = it.trk ? fq(it.q, it.u) : ST[st];
-  return '<div class="tile st-' + st + '"><button class="tmain" data-nact="cyc" data-id="' + it.id + '"><span class="ticon">' + ico(it.ic) + '</span><b>' + esc(it.n) + '</b><i>' + esc(sub) + '</i></button><button class="tmore" data-nact="edit" data-id="' + it.id + '" aria-label="Upraviť">⋯</button></div>';
+  return '<div class="tile st-' + st + '"><button class="tmain" data-nact="cyc" data-id="' + it.id + '"><span class="ticon">' + ico(iconOf(it)) + '</span><b>' + esc(it.n) + '</b><i>' + esc(sub) + '</i></button><button class="tmore" data-nact="edit" data-id="' + it.id + '" aria-label="Upraviť">⋯</button></div>';
 }
 function domaListHtml() {
   var q = norm(query), all = items().filter(function (it) { return (!q || norm(it.n).indexOf(q) >= 0) && (flt === 'all' || stateOf(it) !== 'have'); }), h = '';
@@ -121,11 +123,12 @@ function domaView() {
 }
 function rowHtml(r) {
   var who = r.tick ? '<span class="who">' + esc((r.tick.by || '?').charAt(0).toUpperCase()) + '</span>' : '';
-  var meta = [fq(r.q, r.u)];
+  var q = fq(r.q, r.u), meta = [];
   if (r.src.plan) meta.push('z jedálnička');
   if (r.st === 'out') meta.push('došlo'); else if (r.st === 'low') meta.push('dochádza');
   if (r.note) meta.push(r.note);
-  return '<div class="nrow ' + (r.tick ? 'done' : '') + ' st-' + r.st + '"><button class="nmain" data-nact="tick" data-key="' + esc(r.key) + '"><span class="rico">' + ico(r.ic) + '</span><span class="rtxt"><b>' + esc(r.n) + '</b><i>' + esc(meta.join(' · ')) + '</i></span>' + who + '<span class="chk' + (r.tick ? ' on' : '') + '">' + (r.tick ? tab('check') : '') + '</span></button><button class="tmore" data-nact="rowmenu" data-key="' + esc(r.key) + '" aria-label="Možnosti">⋯</button></div>';
+  var stat = r.tick ? 'V košíku' : r.st === 'out' ? 'Došlo' : r.st === 'low' ? 'Dochádza' : r.src.plan ? 'Plán' : 'Pridané';
+  return '<div class="nrow ' + (r.tick ? 'done' : '') + ' st-' + r.st + '"><button class="nmain" data-nact="tick" data-key="' + esc(r.key) + '"><span class="rico">' + ico(r.ic) + '</span><span class="rtxt"><b>' + esc(r.n) + '</b><i><span class="mq">' + esc(q) + (meta.length ? ' · ' : '') + '</span>' + esc(meta.join(' · ')) + '</i></span>' + who + '<span class="chk' + (r.tick ? ' on' : '') + '">' + (r.tick ? tab('check') : '') + '</span><span class="rq">' + esc(q) + '</span><span class="rs">' + stat + '</span></button><button class="tmore" data-nact="rowmenu" data-key="' + esc(r.key) + '" aria-label="Možnosti">⋯</button></div>';
 }
 function nakupView(L) {
   var S_ = S(), st = curStore(), tr = S_.trip, rows = L.rows, done = rows.filter(function (r) { return r.tick; }).length, h = '';
@@ -136,6 +139,7 @@ function nakupView(L) {
   if (L.warn.length) h += '<section class="card warnbox"><b>Bez náhrady</b><p class="mut sm">' + esc(L.warn.join('; ')) + '</p></section>';
   if (!rows.length) return h + '<section class="card"><b>Zoznam je prázdny</b><p class="mut sm">Čo dochádza, označte v časti Doma. Pridať môžete aj ručne alebo naskenovať čiarový kód.</p></section>';
   h += '<div class="prog"><div class="bar"><span style="width:' + Math.round(done / rows.length * 100) + '%"></span></div><span>' + done + ' z ' + rows.length + '</span></div>';
+  h += '<div class="thead tn"><span></span><span></span><span>Tovar</span><span>Množstvo</span><span>Stav</span></div>';
   orderOf(st).forEach(function (sec) {
     var rs = rows.filter(function (r) { return r.sec === sec; }); if (!rs.length) return;
     rs.sort(function (a, b) { return (!!a.tick - !!b.tick) || a.n.localeCompare(b.n, 'sk'); });
@@ -429,6 +433,7 @@ document.addEventListener('click', function (e) {
   }
   else if (a === 'edit') editSheet(D.id);
   else if (a === 'add') addSheet();
+  else if (a === 'focusq') { S_.nv = 'doma'; P().render(); var qi = $('#nq'); if (qi) { qi.focus(); qi.scrollIntoView({ block: 'center' }); } }
   else if (a === 'scan') scanSheet();
   else if (a === 'cfg') cfgSheet();
   else if (a === 'pick') pickSheet();
@@ -519,5 +524,5 @@ document.addEventListener('change', function (e) {
 });
 
 function init() { S().cs = S().cs || S().stores[0].id; }
-window.PEZE_SHOP = { view: view, init: init, applyWake: applyWake, _t: { buildList: buildList, guessSection: guessSection, mapCats: mapCats, learnOrder: learnOrder, normProduct: normProduct } };
+window.PEZE_SHOP = { counts: function () { var L = buildList(); return { list: L.rows.filter(function (r) { return !r.tick; }).length, low: items().filter(function (it) { return stateOf(it) !== 'have'; }).length }; }, view: view, init: init, applyWake: applyWake, _t: { buildList: buildList, guessSection: guessSection, mapCats: mapCats, learnOrder: learnOrder, normProduct: normProduct } };
 })();
