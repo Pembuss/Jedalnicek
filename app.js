@@ -346,7 +346,7 @@ function moreView() {
   h += '<section class="card"><b>Plán</b><p class="mut sm">Aktuálny: ' + esc(S.plan.name || 'bez názvu') + (S.planDemo ? ' (ukážka)' : '') + '. Súbor s jedálničkom je súkromný a nahráva sa len tu, do vášho zariadenia.</p><div class="btns"><label class="btn alt filebtn">Importovať plán<input type="file" accept="application/json,.json" data-bind="impplan"></label><button class="btn alt" data-act="expplan">Exportovať plán</button></div><button class="lnk" data-act="demoplan">Vrátiť ukážkový plán</button></section>';
   h += '<section class="card"><b>Dáta</b><div class="btns"><button class="btn alt" data-act="expall">Zálohovať všetko</button><label class="btn alt filebtn">Obnoviť zo zálohy<input type="file" accept="application/json,.json" data-bind="impall"></label></div></section>';
   var vi = window.PEZE_VERSION || {}, sa = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone;
-  h += '<section class="card"><b>Verzia aplikácie</b><p><b>' + esc(vi.v || '?') + '</b> · zostavenie ' + esc(vi.build || '?') + (vi.rev ? ' (' + esc(vi.rev) + ')' : '') + '</p><p class="mut sm">' + (sa ? 'Spustené z plochy' : 'Spustené v prehliadači') + ' · ' + esc(location.host || 'lokálne') + '</p><div class="btns"><button class="btn" data-act="verchk">Skontrolovať aktualizáciu</button><button class="btn alt" data-act="verreload">Obnoviť appku</button></div><p class="sm" id="verst"></p></section>';
+  h += '<section class="card"><b>Verzia aplikácie</b><p><b>' + esc(vi.v || '?') + '</b> · zostavenie ' + esc(vi.build || '?') + (vi.rev ? ' (' + esc(vi.rev) + ')' : '') + '</p><p class="mut sm">' + (sa ? 'Spustené z plochy' : 'Spustené v prehliadači') + ' · ' + esc(location.host || 'lokálne') + '</p><div class="btns"><button class="btn" data-act="verchk">Skontrolovať aktualizáciu</button><button class="btn alt" data-act="verreload">Obnoviť appku</button><button class="btn alt" data-act="touchtest">Test dotyku</button></div><p class="sm" id="verst"></p></section>';
   h += '<section class="card note"><b>Dôležité</b><p class="mut sm">PeZe je pomôcka na organizáciu jedálnička a nenahrádza radu lekára alebo nutričného terapeuta. Náhrady surovín sú návrhy v rámci rovnakej skupiny. Pri alergiách, ochoreniach, tehotenstve a u detí sa riaďte odporúčaniami odborníka.</p></section>';
   return h;
 }
@@ -613,6 +613,7 @@ document.addEventListener('click', function (e) {
   else if (a === 'delpan') { delete S.pantry[D.id]; render(); }
   else if (a === 'perm') { if (!('Notification' in window)) return toast('Upozornenia nie sú podporované.'); Notification.requestPermission().then(function () { var t = $('#permst'); if (t) t.textContent = permText(); }); }
   else if (a === 'ics') download('peze-pripomienky.ics', icsText(), 'text/calendar');
+  else if (a === 'touchtest') touchTest();
   else if (a === 'expplan') download('plan.json', JSON.stringify(S.plan, null, 1));
   else if (a === 'demoplan') { S.plan = clone(DEMO_PLAN); S.planDemo = true; render(); }
   else if (a === 'expall') download('peze-zaloha.json', JSON.stringify(S));
@@ -634,6 +635,33 @@ document.addEventListener('change', function (e) {
   else if (b === 'impall') return readFile(el, function (o) { if (o && o.persons && o.plan) { S = o; render(); toast('Záloha obnovená'); } else toast('Neplatná záloha.'); });
   save();
 });
+
+/* výška aplikácie = skutočne viditeľná plocha; stránku nikdy nenecháme posunúť (inak sa dotyk a obraz rozídu) */
+function fitViewport() {
+  var vv = window.visualViewport, h = Math.round((vv && vv.height) || window.innerHeight);
+  if (h > 200) document.documentElement.style.setProperty('--appH', h + 'px');
+  if (window.scrollY || window.scrollX) window.scrollTo(0, 0);
+  var de = document.documentElement, b = document.body; if (de.scrollTop) de.scrollTop = 0; if (b.scrollTop) b.scrollTop = 0;
+}
+['resize', 'scroll', 'orientationchange', 'pageshow', 'focusout'].forEach(function (ev) { window.addEventListener(ev, function () { setTimeout(fitViewport, ev === 'focusout' ? 250 : 0); }); });
+if (window.visualViewport) { visualViewport.addEventListener('resize', fitViewport); visualViewport.addEventListener('scroll', fitViewport); }
+document.addEventListener('visibilitychange', function () { if (!document.hidden) fitViewport(); });
+fitViewport();
+
+/* test dotyku (Viac → Test dotyku): červený kruh sa má zobraziť presne pod prstom */
+function touchTest() {
+  var w = document.createElement('div'); w.className = 'tt';
+  var pr = document.createElement('div'); pr.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:env(safe-area-inset-bottom)'; w.appendChild(pr);
+  var sat = document.createElement('div'); sat.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:env(safe-area-inset-top)'; w.appendChild(sat);
+  w.insertAdjacentHTML('beforeend', '<div class="inf"></div><div class="dot" hidden></div><button class="cl">Zavrieť test</button>');
+  document.body.appendChild(w);
+  var inf = w.querySelector('.inf'), dot = w.querySelector('.dot'), vv = window.visualViewport;
+  function base() { return 'okno ' + innerWidth + '×' + innerHeight + ' · viditeľné ' + Math.round(vv ? vv.width : 0) + '×' + Math.round(vv ? vv.height : 0) + ' · obrazovka ' + screen.width + '×' + screen.height + '\nposun okna ' + Math.round(scrollY) + ' · vv offset ' + Math.round(vv ? vv.offsetTop : 0) + '/' + Math.round(vv ? vv.pageTop : 0) + ' · okraj hore ' + sat.offsetHeight + ' dole ' + pr.offsetHeight + ' · standalone ' + (navigator.standalone ? 'áno' : 'nie') + '\n'; }
+  inf.textContent = base() + 'Ťuknite kamkoľvek. Kruh sa má zjaviť pod prstom.';
+  function mv(e) { var t = (e.touches && e.touches[0]) || e; dot.hidden = false; dot.style.left = t.clientX + 'px'; dot.style.top = t.clientY + 'px'; inf.textContent = base() + 'dotyk clientY ' + Math.round(t.clientY) + ' · pageY ' + Math.round(t.pageY) + ' · screenY ' + Math.round(t.screenY); }
+  w.addEventListener('touchstart', mv, { passive: true }); w.addEventListener('touchmove', mv, { passive: true }); w.addEventListener('mousedown', mv);
+  w.querySelector('.cl').addEventListener('click', function (e) { e.stopPropagation(); w.remove(); });
+}
 
 ['gesturestart', 'gesturechange', 'gestureend'].forEach(function (g) { document.addEventListener(g, function (e) { e.preventDefault(); }, { passive: false }); });
 document.addEventListener('touchmove', function (e) { if (e.scale && e.scale !== 1) e.preventDefault(); }, { passive: false });
