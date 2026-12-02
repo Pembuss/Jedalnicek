@@ -96,6 +96,105 @@ function matchStaple(name, used) {
   });
   return best ? best.st : null;
 }
+/* ---------- duplicity ---------- */
+var DSTOP = { na: 1, z: 1, s: 1, so: 1, a: 1, pre: 1, od: 1, do: 1, g: 1, kg: 1, ml: 1, l: 1, ks: 1, bal: 1 };
+function dstem(w) { return w.length > 5 ? w.slice(0, 5) : w; }
+function dtoks(n) { var o = []; nname(n).split(' ').forEach(function (w) { if (w && !DSTOP[w] && !/^\d+$/.test(w)) o.push(dstem(w)); }); return o; }
+/* 'same' = rovnaký názov, 'close' = podobný (preklep, jedno meno obsahuje druhé), '' = rôzne */
+function nameSim(a, b) {
+  var na = nname(a), nb = nname(b); if (!na || !nb) return '';
+  if (na === nb) return 'same';
+  var ta = dtoks(a), tb = dtoks(b); if (!ta.length || !tb.length) return '';
+  var sa = {}, sb = {}; ta.forEach(function (w) { sa[w] = 1; }); tb.forEach(function (w) { sb[w] = 1; });
+  var ka = Object.keys(sa), kb = Object.keys(sb);
+  var aInB = ka.every(function (w) { return sb[w]; }), bInA = kb.every(function (w) { return sa[w]; });
+  if (aInB && bInA) return 'same';
+  if (aInB || bInA) return 'close';
+  if (na.indexOf(' ') < 0 && nb.indexOf(' ') < 0 && na.length >= 5 && nb.length >= 5 && lev1(na, nb)) return 'close';
+  return '';
+}
+function findSimilar(name, code, skipId) {
+  var out = [];
+  items().forEach(function (it) {
+    if (it.id === skipId) return;
+    var bcSame = code && (it.bc === code || (it.prods || []).some(function (x) { return x.bc === code; }));
+    var lv = bcSame ? 'same' : nameSim(name, it.n);
+    if (lv) out.push({ kind: 'item', id: it.id, n: it.n, st: stateOf(it), lv: lv, why: bcSame ? 'rovnaký čiarový kód' : lv === 'same' ? 'rovnaký názov' : 'podobný názov' });
+  });
+  var M = S().manual || {};
+  Object.keys(M).forEach(function (id) {
+    var m = M[id], bcSame = code && m.bc === code, lv = bcSame ? 'same' : nameSim(name, m.n);
+    if (lv) out.push({ kind: 'manual', id: id, n: m.n, st: 'manual', lv: lv, why: bcSame ? 'rovnaký čiarový kód' : lv === 'same' ? 'rovnaký názov' : 'podobný názov' });
+  });
+  out.sort(function (a, b) { return (a.lv === 'same' ? 0 : 1) - (b.lv === 'same' ? 0 : 1); });
+  return out;
+}
+var dupCtx = null;
+function dupStateText(m) { return m.kind === 'manual' ? 'jednorazovo na zozname' : (m.st === 'have' ? 'máte doma' : m.st === 'low' ? 'dochádza' : 'je na zozname'); }
+function guardDup(name, code, proceed, p) {
+  var ms = findSimilar(name, code);
+  if (!ms.length) return proceed();
+  dupCtx = { proceed: proceed, p: p || null, name: name, ms: ms };
+  var same = ms.some(function (m) { return m.lv === 'same'; });
+  U().openSheet('<div class="shh"><div><small>Kontrola duplicít</small><h2>' + (same ? 'Takýto tovar už existuje' : 'Podobný tovar už existuje') + '</h2></div><button class="x" data-act="closesh">×</button></div><div class="pf"><p class="sm">Pridávate „<b>' + esc(name) + '</b>“. V aplikácii už je:</p><div class="items">' +
+    ms.slice(0, 6).map(function (m, i) { return '<div class="it2"><button class="it" data-nact="dupuse" data-i="' + i + '"><span class="dupw">' + (m.lv === 'same' ? '=' : '≈') + '</span><span>' + esc(m.n) + '<i>' + esc(m.why + ' · ' + dupStateText(m)) + '</i></span><span></span></button></div>'; }).join('') + '</div>' +
+    '<p class="mut sm">Ťuknutím na položku použijete existujúcu' + (p ? ' a pripojíte k nej tento produkt' : '') + '. Nič sa nezduplikuje.</p>' +
+    '<div class="btns"><button class="btn" data-nact="dupuse" data-i="0">Použiť existujúci</button><button class="btn alt" data-nact="dupadd">Pridať aj tak</button></div><button class="lnk" data-act="closesh">Zrušiť</button></div>');
+}
+function dupUse(i) {
+  var c = dupCtx, m = c && c.ms[i]; if (!m) return U().closeSheet();
+  var msg;
+  if (m.kind === 'item') { var it = S().items[m.id]; if (it) { if (c.p) attachProduct(it, c.p); setOut(it); msg = it.n + ' je na zozname' + (c.p ? ', produkt pripojený.' : '.'); } }
+  else msg = m.n + ' už je na zozname.';
+  dupCtx = null; pendingBc = null; U().closeSheet(); P().render(); U().toast(msg || 'Hotovo.');
+}
+/* hľadanie existujúcich duplicít */
+function dupGroups() {
+  var its = items(), par = {};
+  function f(x) { while (par[x] !== x) { par[x] = par[par[x]]; x = par[x]; } return x; }
+  its.forEach(function (it) { par[it.id] = it.id; });
+  for (var i = 0; i < its.length; i++) for (var j = i + 1; j < its.length; j++) {
+    var a = its[i], b = its[j], bc = a.bc && (a.bc === b.bc || (b.prods || []).some(function (x) { return x.bc === a.bc; }));
+    if (bc || nameSim(a.n, b.n)) par[f(a.id)] = f(b.id);
+  }
+  var g = {}; its.forEach(function (it) { var r = f(it.id); (g[r] = g[r] || []).push(it); });
+  var groups = Object.keys(g).map(function (k) { return g[k]; }).filter(function (x) { return x.length > 1; });
+  groups.forEach(function (x) { x.sort(function (a, b) { return ((b.prods || []).length - (a.prods || []).length) || (!b.custom - !a.custom) || a.n.length - b.n.length; }); });
+  var once = [], M = S().manual || {};
+  Object.keys(M).forEach(function (id) {
+    var m = M[id], hit = its.filter(function (it) { return nameSim(m.n, it.n) === 'same' || (m.bc && (it.bc === m.bc || (it.prods || []).some(function (x) { return x.bc === m.bc; }))); })[0];
+    if (hit) once.push({ id: id, n: m.n, item: hit });
+  });
+  return { groups: groups, once: once };
+}
+var STRANK = { have: 0, low: 1, out: 2 };
+function mergeItems(keepId, ids) {
+  var S_ = S(), k = S_.items[keepId]; if (!k) return;
+  k.prods = k.prods || [];
+  ids.forEach(function (id) {
+    var o = S_.items[id]; if (!o || o === k) return;
+    (o.prods || []).forEach(function (p) { if (!k.prods.some(function (x) { return x.bc === p.bc; })) k.prods.push(p); });
+    if (o.bc && o.bc !== k.bc && !k.prods.some(function (x) { return x.bc === o.bc; })) k.prods.push({ bc: o.bc, n: o.n, brand: '', qty: o.note || '', nf: o.nf || {} });
+    if (!k.bc && o.bc) k.bc = o.bc;
+    if (k.trk && o.trk) k.q = (k.q || 0) + (o.q || 0);
+    if (STRANK[stateOf(o)] > STRANK[stateOf(k)] && !k.trk) k.state = stateOf(o);
+    Object.keys(S_.typemap || {}).forEach(function (t) { if (S_.typemap[t] === id) S_.typemap[t] = keepId; });
+    delete S_.ticks['i:' + id]; delete S_.items[id];
+  });
+}
+function dupSheet() {
+  var d = dupGroups(), h = '<div class="shh"><div><small>Nákup</small><h2>Duplicity</h2></div><button class="x" data-act="closesh">×</button></div><div class="pf">';
+  if (!d.groups.length && !d.once.length) return U().openSheet(h + '<p class="mut">Nenašiel som žiadne duplicity ani podobné tovary.</p></div>');
+  d.groups.forEach(function (g, gi) {
+    h += '<div class="gen-box"><b>Podobné tovary (' + g.length + ')</b><div class="items">' + g.map(function (it, i) { return '<div class="it2"><span class="it">' + ico(iconOf(it)) + '<span>' + esc(it.n) + (i === 0 ? ' <em class="tag">ponechať</em>' : '') + '<i>' + esc(secName(catId(it.cat)) + ' · ' + ST[stateOf(it)] + ((it.prods || []).length ? ' · produktov ' + it.prods.length : '')) + '</i></span><span></span></span></div>'; }).join('') + '</div>' +
+      '<div class="btns pad0"><button class="btn" data-nact="dupmerge" data-g="' + gi + '">Zlúčiť do „' + esc(g[0].n) + '“</button></div></div>';
+  });
+  d.once.forEach(function (o, oi) {
+    h += '<div class="gen-box"><b>' + esc(o.n) + '</b><span class="mut sm">Jednorazová položka duplikuje tovar z katalógu „' + esc(o.item.n) + '“.</span><div class="btns pad0"><button class="btn alt" data-nact="duponce" data-i="' + oi + '">Použiť katalóg a zmazať jednorazovú</button></div></div>';
+  });
+  dupData = d; U().openSheet(h + '</div>');
+}
+var dupData = null;
 var SIGW = {};
 function guessIcon(name, cat) {
   var st = matchStaple(name); if (st) return st[3];
@@ -272,7 +371,7 @@ function addSheet() {
   catUser = false;
   U().openSheet('<div class="shh"><div><small>Nákup</small><h2>Pridať tovar</h2></div><button class="x" data-act="closesh">×</button></div><div class="pf"><label class="fl">Názov<input id="na-name" autocomplete="off" placeholder="napr. mlieko"></label><div id="na-sugg" class="items"></div>' +
     '<div class="two"><label class="fl">Množstvo<input id="na-q" type="number" step="0.1" min="0" value="1"></label><label class="fl">Jednotka<select id="na-u">' + UNITS.map(function (u) { return '<option>' + u + '</option>'; }).join('') + '</select></label></div>' +
-    '<label class="fl">Kategória<select id="na-s" data-nbind="nacat">' + catOptions('ine') + '</select></label><p class="mut sm" id="na-hint"></p>' +
+    '<label class="fl">Kategória<select id="na-s" data-nbind="nacat">' + catOptions('ine') + '</select></label><p class="mut sm" id="na-hint"></p><p class="gen-box gen-warn sm" id="na-dup" hidden></p>' +
     '<div class="btns"><button class="btn" data-nact="addlist">Na zoznam</button><button class="btn alt" data-nact="addstock">Medzi stále tovary</button></div>' +
     '<div class="btns"><button class="btn alt" data-nact="online">Hľadať online</button><button class="btn alt" data-nact="scan">' + tab('scan') + ' Skenovať</button></div><div id="on-res" class="items"></div></div>');
 }
@@ -280,6 +379,7 @@ function $(s) { return document.querySelector(s); }
 function suggest() {
   var nm = $('#na-name').value, n = norm(nm), box = $('#na-sugg'); if (!box) return;
   if (!catUser) { var sg = suggestCat(nm); $('#na-s').value = sg.id; var hint = $('#na-hint'); if (hint) hint.textContent = nm.trim() && sg.why ? 'Navrhnutá kategória ' + secName(sg.id) + ' (' + sg.why + '). Môžete ju zmeniť.' : ''; }
+  var dh = $('#na-dup'); if (dh) { var sm = n.length >= 3 ? findSimilar(nm, pendingBc) : []; dh.innerHTML = sm.length ? '<b>Pozor, podobné už existuje:</b> ' + sm.slice(0, 3).map(function (m) { return esc(m.n) + ' (' + esc(dupStateText(m)) + ')'; }).join(', ') : ''; dh.hidden = !sm.length; }
   if (n.length < 2) { box.innerHTML = ''; return; }
   var mine = items().filter(function (it) { return norm(it.n).indexOf(n) >= 0; }).slice(0, 4).map(function (it) { return { k: 'i', id: it.id, n: it.n, ic: iconOf(it), s: ST[stateOf(it)] }; });
   var have = {}; items().forEach(function (it) { have[it.id] = 1; });
@@ -290,16 +390,21 @@ function fromStaple(st) { return { id: st[0], n: st[1], cat: st[2], ic: st[3], u
 function setOut(it) { if (it.trk) it.q = 0; it.state = 'out'; }
 function addList() {
   var name = $('#na-name').value.trim(); if (!name) return U().toast('Zadajte názov.');
-  var m = S().manual, id = U().uid(), q = parseFloat($('#na-q').value) || 1;
-  var ex = items().filter(function (it) { return norm(it.n) === norm(name); })[0];
-  if (ex) { setOut(ex); } else { m[id] = { n: name, q: q, u: $('#na-u').value, sec: $('#na-s').value, ic: guessIcon(name, $('#na-s').value), bc: pendingBc || undefined, at: Date.now() }; learnCat(name, $('#na-s').value); }
-  pendingBc = null;
-  U().closeSheet(); P().render(); U().toast(ex ? ex.n + ': označené Došlo, je na zozname.' : 'Pridané na zoznam.');
+  var v = { name: name, q: parseFloat($('#na-q').value) || 1, u: $('#na-u').value, sec: $('#na-s').value, bc: pendingBc };
+  guardDup(name, v.bc, function () { doAddList(v); });
+}
+function doAddList(v) {
+  S().manual[U().uid()] = { n: v.name, q: v.q, u: v.u, sec: v.sec, ic: guessIcon(v.name, v.sec), bc: v.bc || undefined, at: Date.now() }; learnCat(v.name, v.sec);
+  pendingBc = null; U().closeSheet(); P().render(); U().toast('Pridané na zoznam.');
 }
 function addStock() {
   var name = $('#na-name').value.trim(); if (!name) return U().toast('Zadajte názov.');
-  var id = 'c' + U().uid(), sec = $('#na-s').value;
-  S().items[id] = { id: id, custom: 1, n: name, cat: sec, ic: guessIcon(name, sec), u: $('#na-u').value, bq: parseFloat($('#na-q').value) || 1, ing: null, state: 'out', trk: 0, q: 0, min: 0, bc: pendingBc || undefined };
+  var v = { name: name, sec: $('#na-s').value, u: $('#na-u').value, bq: parseFloat($('#na-q').value) || 1, bc: pendingBc };
+  guardDup(name, v.bc, function () { doAddStock(v); });
+}
+function doAddStock(v) {
+  var id = 'c' + U().uid(), name = v.name, sec = v.sec;
+  S().items[id] = { id: id, custom: 1, n: name, cat: sec, ic: guessIcon(name, sec), u: v.u, bq: v.bq, ing: null, state: 'out', trk: 0, q: 0, min: 0, bc: v.bc || undefined };
   pendingBc = null; learnCat(name, sec); U().closeSheet(); P().render(); U().toast('Pridané medzi stále tovary a na zoznam.');
 }
 
@@ -472,7 +577,7 @@ function askHtml(p) {
   var sg = suggestCat(p.n + ' ' + (p.brand || '')), pick = mapCats(p.cats) || (sg.id !== 'ine' ? sg.id : 'spajza'), tmap = S().typemap || {}, tid = null;
   (p.cats || []).slice().reverse().some(function (tag) { if (tmap[tag] && S().items[tmap[tag]]) { tid = tmap[tag]; return true; } return false; });
   var opts = items().slice().sort(function (a, b) { return a.n.localeCompare(b.n, 'sk'); }).map(function (it) { return '<option value="' + it.id + '"' + (it.id === tid ? ' selected' : '') + '>' + esc(it.n) + '</option>'; }).join('');
-  return '<b>Ako to pridať do zoznamu?</b><button class="btn" data-nact="pdlist">Na zoznam ako tento produkt</button>' +
+  return '<b>Ako to pridať do zoznamu?</b><button class="btn" data-nact="pdlist">Na zoznam a do katalógu (na opakované použitie)</button><button class="btn alt" data-nact="pdonce">Len na tento nákup (bez katalógu)</button>' +
     '<div class="pf"><label class="fl">Alebo len ako druh (napr. Detská výživa)<input id="pt-name" value="' + esc(tid ? S().items[tid].n : '') + '" placeholder="názov druhu" autocomplete="off"></label><label class="fl">Kategória druhu<select id="pt-cat">' + catOptions(pick) + '</select></label><button class="btn alt" data-nact="pdtype">Pridať ako druh</button></div>' +
     (opts ? '<div class="pf"><label class="fl">Alebo k existujúcemu druhu<select id="pt-sel">' + opts + '</select></label><button class="btn alt" data-nact="pdattach">Pridať k druhu</button></div>' : '');
 }
@@ -481,10 +586,27 @@ function attachProduct(it, p) {
   if (!it.prods.some(function (x) { return x.bc === p.code; })) it.prods.push({ bc: p.code, n: p.n, brand: p.brand, qty: p.qty, nf: nfOf(p) });
   var tm = S().typemap = S().typemap || {}; (p.cats || []).slice(-2).forEach(function (t) { tm[t] = it.id; });
 }
+/* produkt z čiarového kódu: trvalo do katalógu (Doma) a hneď na zoznam */
+function addProductToCatalog(p) {
+  var title = p.n + (p.brand && p.n.toLowerCase().indexOf(p.brand.toLowerCase()) < 0 ? ' (' + p.brand + ')' : '');
+  guardDup(title, p.code, function () { doAddProductToCatalog(p); }, p);
+}
+function doAddProductToCatalog(p) {
+  var sg = suggestCat(p.n + ' ' + (p.brand || '')), sec = mapCats(p.cats) || (sg.id !== 'ine' ? sg.id : 'spajza'), title = p.n + (p.brand && p.n.toLowerCase().indexOf(p.brand.toLowerCase()) < 0 ? ' (' + p.brand + ')' : '');
+  var ex = itemByCode(p.code), it = ex;
+  if (!it) { var id = 'c' + U().uid(); it = S().items[id] = { id: id, custom: 1, n: title, cat: sec, ic: guessIcon(title, sec), u: 'ks', bq: 1, ing: null, state: 'have', trk: 0, q: 0, min: 0, bc: p.code, nf: nfOf(p), note: p.qty || '' }; learnCat(title, sec); }
+  setOut(it); U().closeSheet(); P().render(); U().toast(ex ? 'Je na zozname: ' + it.n : 'Pridané do katalógu aj na zoznam: ' + it.n);
+}
 function addProduct(p, asStock, q) {
   var sg = suggestCat(p.n + ' ' + (p.brand || '')), sec = mapCats(p.cats) || (sg.id !== 'ine' ? sg.id : 'spajza'), title = p.n + (p.brand && p.n.toLowerCase().indexOf(p.brand.toLowerCase()) < 0 ? ' (' + p.brand + ')' : '');
   S().manual[U().uid()] = { n: title, q: q || 1, u: 'ks', sec: sec, ic: guessIcon(title, sec), bc: p.code, nf: nfOf(p), note: p.qty || '', at: Date.now() };
   learnCat(title, sec); U().closeSheet(); P().render(); U().toast('Pridané: ' + title);
+}
+function doAddType(tn, tc, p) {
+  var S_ = S(), tx = items().filter(function (x) { return nname(x.n) === nname(tn); })[0];
+  if (!tx) { var tid = 'c' + U().uid(); tx = S_.items[tid] = { id: tid, custom: 1, n: tn, cat: tc, ic: guessIcon(tn, tc), u: 'ks', bq: 1, ing: null, state: 'have', trk: 0, q: 0, min: 0 }; learnCat(tn, tc); }
+  attachProduct(tx, p); setOut(tx);
+  U().closeSheet(); P().render(); U().toast('Druh „' + tx.n + '“ je na zozname, konkrétny produkt je uložený pod ním.');
 }
 function nfOf(p) { return { kcal: p.kcal, prot: p.prot, carb: p.carb, fat: p.fat, sugar: p.sugar, salt: p.salt, nutri: p.nutri }; }
 
@@ -578,7 +700,7 @@ function cfgSheet() {
     '<b>Jedálniček v zozname</b><label class="sw2"><input type="radio" name="pm" value="manual" data-nbind="pm"' + (S_.nset.planMode === 'manual' ? ' checked' : '') + '><span>Pridávam ručne tlačidlom „Doplniť z jedálnička“</span></label>' +
     '<label class="sw2"><input type="radio" name="pm" value="auto" data-nbind="pm"' + (S_.nset.planMode === 'auto' ? ' checked' : '') + '><span>Automaticky v deň nákupu</span></label>' +
     '<label class="fl">Deň nákupu<select data-nbind="dow">' + DAYS.map(function (d, i) { return '<option value="' + i + '"' + (S_.nset.shopDow === i ? ' selected' : '') + '>' + d + '</option>'; }).join('') + '</select></label>' +
-    '<b>Katalóg a kategórie</b><button class="btn alt" data-nact="pick">Vybrať tovary, ktoré kupujete</button><button class="btn alt" data-nact="cats">Upraviť kategórie</button><button class="btn alt" data-nact="impopen">Importovať zo zoznamu (text)</button></div>';
+    '<b>Katalóg a kategórie</b><button class="btn alt" data-nact="pick">Vybrať tovary, ktoré kupujete</button><button class="btn alt" data-nact="cats">Upraviť kategórie</button><button class="btn alt" data-nact="dups">Hľadať duplicity' + (function () { var d = dupGroups(); var n = d.groups.length + d.once.length; return n ? ' (' + n + ')' : ''; })() + '</button><button class="btn alt" data-nact="impopen">Importovať zo zoznamu (text)</button></div>';
   U().openSheet(h);
 }
 function orderSheet(id) {
@@ -714,7 +836,13 @@ document.addEventListener('click', function (e) {
   }
   else if (a === 'delitem') { delete S_.items[D.id]; U().closeSheet(); P().render(); }
   else if (a === 'codego') productSheet(($('#sc-code') || {}).value || '');
-  else if (a === 'pdlist') addProduct(cur, false);
+  else if (a === 'pdlist') addProductToCatalog(cur);
+  else if (a === 'pdonce') { var pt0 = cur.n + (cur.brand ? ' (' + cur.brand + ')' : ''); guardDup(pt0, cur.code, function () { addProduct(cur, false); }, cur); }
+  else if (a === 'dupuse') dupUse(+D.i);
+  else if (a === 'dupadd') { var dc = dupCtx; dupCtx = null; if (dc) dc.proceed(); }
+  else if (a === 'dups') dupSheet();
+  else if (a === 'dupmerge') { var gg = dupData.groups[+D.g]; mergeItems(gg[0].id, gg.slice(1).map(function (x) { return x.id; })); dupSheet(); P().render(); U().toast('Zlúčené do „' + gg[0].n + '“.'); }
+  else if (a === 'duponce') { var oo = dupData.once[+D.i]; if (oo) { setOut(oo.item); delete S_.manual[oo.id]; delete S_.ticks['m:' + oo.id]; } dupSheet(); P().render(); }
   else if (a === 'pdstock') addProduct(cur, true);
   else if (a === 'similar') {
     var box = $('#sim'); box.innerHTML = '<p class="mut sm">Hľadám…</p>';
@@ -741,10 +869,9 @@ document.addEventListener('click', function (e) {
   else if (a === 'pdtype') {
     var tn = ($('#pt-name') || {}).value || '', tc = ($('#pt-cat') || {}).value || 'ine'; tn = tn.trim();
     if (!tn) return U().toast('Zadajte názov druhu, napr. Detská výživa.');
-    var tx = items().filter(function (x) { return nname(x.n) === nname(tn); })[0];
-    if (!tx) { var tid = 'c' + U().uid(); tx = S_.items[tid] = { id: tid, custom: 1, n: tn, cat: tc, ic: guessIcon(tn, tc), u: 'ks', bq: 1, ing: null, state: 'have', trk: 0, q: 0, min: 0 }; learnCat(tn, tc); }
-    attachProduct(tx, cur); setOut(tx);
-    U().closeSheet(); P().render(); U().toast('Druh „' + tx.n + '“ je na zozname, konkrétny produkt je uložený pod ním.');
+    var pc = cur;
+    if (items().some(function (x) { return nname(x.n) === nname(tn); })) doAddType(tn, tc, pc);
+    else guardDup(tn, null, function () { doAddType(tn, tc, pc); }, pc);
   }
   else if (a === 'pdattach') {
     var aid = D.id || (($('#pt-sel') || {}).value), at = S_.items[aid];

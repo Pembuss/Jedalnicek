@@ -30,13 +30,13 @@ function defaults() {
     train: { on: 0, hours: 1 },
     log: {}, water: {}, pantry: {}, shop: { days: [0, 1, 2, 3, 4, 5, 6], persons: [], weeks: 1 }, fired: {}, view: 'dnes', wd: null,
     items: {}, manual: {}, ticks: {}, stores: [{ id: 's1', name: 'Hlavný obchod', order: SECTIONS.map(function (x) { return x[0]; }) }],
-    nset: { planMode: 'manual', shopDow: 5, learn: 1 }, planAdd: null, trip: null, lastTrip: '', nv: 'doma', cats: SECTIONS.map(function (x) { return { id: x[0], name: x[1] }; }), catlearn: {}, typemap: {}, pplans: {}, nmeta: null
+    nset: { planMode: 'manual', shopDow: 5, learn: 1 }, planAdd: null, trip: null, lastTrip: '', nv: 'doma', cats: SECTIONS.map(function (x) { return { id: x[0], name: x[1] }; }), catlearn: {}, typemap: {}, pplans: {}, nmeta: null, planOv: {}
   };
 }
 var S;
 try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) { S = null; }
 if (!S || !S.persons || !S.plan) S = defaults();
-(function () { var d = defaults(); ['items', 'manual', 'ticks', 'stores', 'nset', 'planAdd', 'trip', 'lastTrip', 'nv', 'shop', 'cats', 'catlearn', 'typemap', 'pplans', 'nmeta'].forEach(function (k) { if (S[k] === undefined) S[k] = d[k]; }); })();
+(function () { var d = defaults(); ['items', 'manual', 'ticks', 'stores', 'nset', 'planAdd', 'trip', 'lastTrip', 'nv', 'shop', 'cats', 'catlearn', 'typemap', 'pplans', 'nmeta', 'planOv'].forEach(function (k) { if (S[k] === undefined) S[k] = d[k]; }); })();
 var SHOPKEYS = ['items', 'manual', 'ticks', 'stores', 'planAdd', 'trip', 'cats'], shopSnap = null;
 function shopJson() { return JSON.stringify(SHOPKEYS.map(function (k) { return S[k]; })); }
 function resnap() { shopSnap = shopJson(); }
@@ -124,8 +124,17 @@ function effItem(p, it) {
   var m = CAT[id].g === 'O' || own ? 1 : mult(p);
   return { id: id, from: from, q: q * m, u: u, note: from ? '' : it.note, orig: it };
 }
+/* jednorazové zmeny jedál: S.planOv['dátum|osoba|jedlo'] = [suroviny]; platia len v ten deň */
+var OV_OFF = false;
+function dateOfDi(di) { var d = new Date(); d.setDate(d.getDate() - dIdx(d) + di); return dkey(d); }
+function ovKey(di, slot, p) { return dateOfDi(di) + '|' + p.id + '|' + slot; }
+function slotArr(di, slot, p) {
+  var ov = !OV_OFF && S.planOv && S.planOv[ovKey(di, slot, p)];
+  return ov || (planFor(p).days[di] || {})[slot] || [];
+}
+function pruneOv() { var lim = dkey(new Date(Date.now() - 21 * 86400000)); Object.keys(S.planOv || {}).forEach(function (k) { if (k.slice(0, 10) < lim) delete S.planOv[k]; }); }
 function mealItems(di, slot, p) {
-  var arr = (planFor(p).days[di] || {})[slot] || [];
+  var arr = slotArr(di, slot, p);
   return arr.map(function (it) { return effItem(p, it); });
 }
 var UN = { 'plátok': ['plátok', 'plátky', 'plátkov'], 'lyžica': ['lyžica', 'lyžice', 'lyžíc'], odmerka: ['odmerka', 'odmerky', 'odmeriek'] };
@@ -309,11 +318,13 @@ function planNeeds(days, pids, weeks, excl) {
     days.forEach(function (di) {
       SLOTS.forEach(function (s) {
         if (excl[p.id + '|' + di + '|' + s[0]]) return;
-        ((pl.days[di] || {})[s[0]] || []).forEach(function (it) {
+        var base = (pl.days[di] || {})[s[0]] || [], first = slotArr(di, s[0], p);
+        function add(list, k) { list.forEach(function (it) {
           var e = effItem(p, it);
           if (e.blocked) { var w = p.name + ': ' + CAT[e.id].n; if (warn.indexOf(w) < 0) warn.push(w); return; }
-          tot[e.id] = (tot[e.id] || 0) + cvt(e.id, e.q, e.u, CAT[e.id].u) * (weeks || 1);
-        });
+          tot[e.id] = (tot[e.id] || 0) + cvt(e.id, e.q, e.u, CAT[e.id].u) * k;
+        }); }
+        add(first, 1); if ((weeks || 1) > 1) add(base, (weeks || 1) - 1);
       });
     });
   });
@@ -377,14 +388,15 @@ function openMeal(di, slot) {
   var date = dkey(new Date()), st = S.log[logKey(date, slot, p.id)], today = dIdx(new Date()) === di;
   var h = '<div class="shh"><div><small>' + DAYS[di] + ' · ' + S.times[slot] + '</small><h2>' + name + '</h2></div><button class="x" data-act="closesh" aria-label="Zavrieť">×</button></div>';
   h += '<div class="items">' + items.map(function (it, i) {
-    var src = (planFor(p).days[di][slot] || [])[i];
+    var src = slotArr(di, slot, p)[i];
     if (it.blocked) return '<div class="it blk">' + ico(CAT[it.id].ic) + '<span>' + itemLine(it) + '</span></div>';
     return '<button class="it" data-act="sub" data-id="' + src.i + '">' + ico(CAT[it.id].ic) + '<span>' + itemLine(it) + (it.from ? '<em class="tag">namiesto: ' + esc(CAT[it.from].n) + '</em>' : '') + (it.note ? '<i>' + esc(it.note) + '</i>' : '') + '</span>' + (CAT[src.i].g !== 'O' ? '<span class="sw">' + tab('swap') + '</span>' : '') + '</button>';
   }).join('') + '</div>';
   var ln = slot === 'l' && planFor(p).days[di].lnote; if (ln) h += '<p class="mut sm pad0">' + esc(ln) + '</p>';
   h += '<p class="mut sm pad0">Gramáž mäsa a rýb je v surovom stave. ' + (ownPlan(p) ? 'Individuálny jedálniček osoby ' + esc(p.name) + ' (porcia ×1).' : 'Porcia ×' + fx(mult(p)) + ' (' + esc(p.name) + ').') + ' Ťuknutím na surovinu vyberiete náhradu.</p>';
   if (today) h += '<div class="btns"><button class="btn" data-act="done" data-slot="' + slot + '" data-d="' + di + '">' + (st === 'done' ? 'Zrušiť zjedené' : 'Zjedené') + '</button><button class="btn alt" data-act="skip" data-slot="' + slot + '" data-d="' + di + '">' + (st === 'skip' ? 'Zrušiť preskočenie' : 'Preskočiť') + '</button></div>';
-  h += '<button class="lnk pad0" data-act="pedit" data-slot="' + slot + '" data-d="' + di + '">Upraviť jedlo v pláne</button>';
+  if (S.planOv && S.planOv[ovKey(di, slot, p)]) h += '<p class="mut sm pad0"><em class="tag">jednorazová zmena</em> platí len ' + dateOfDi(di).split('-').reverse().map(Number).slice(0, 2).join('. ') + '. Ďalší týždeň sa vráti pôvodné jedlo.</p>';
+  h += '<button class="lnk pad0" data-act="pedit" data-slot="' + slot + '" data-d="' + di + '">Upraviť jedlo</button>';
   openSheet(h);
 }
 function openSub(id) {
@@ -436,27 +448,31 @@ function savePerson(f) {
 }
 
 function openPlanEdit(di, slot) {
-  var arr = (planFor(person()).days[di] || {})[slot] || [], nm = SLOTS.filter(function (s) { return s[0] === slot; })[0][1];
+  var arr = slotArr(di, slot, person()), hasOv = !!(S.planOv && S.planOv[ovKey(di, slot, person())]), dd = dateOfDi(di).split('-').reverse().map(Number).slice(0, 2).join('. ') + '.', nm = SLOTS.filter(function (s) { return s[0] === slot; })[0][1];
   var opts = CAT_ORDER.map(function (k) { return '<option value="' + k + '">' + esc(CAT[k].n) + ' (' + CAT[k].u + ')</option>'; }).join('');
   var h = '<div class="shh"><div><small>' + DAYS[di] + ' · úprava plánu</small><h2>' + nm + '</h2></div><button class="x" data-act="closesh" aria-label="Zavrieť">×</button></div><form id="pef" class="pf" data-d="' + di + '" data-slot="' + slot + '">';
   h += arr.map(function (it, i) {
     return '<div class="pe-row"><span class="pe-n">' + ico(CAT[it.i].ic) + esc(CAT[it.i].n) + '</span><input type="number" step="any" min="0" name="q' + i + '" value="' + it.q + '" aria-label="Množstvo"><span class="mut sm">' + (it.u || CAT[it.i].u) + '</span><label class="sw2"><input type="checkbox" name="d' + i + '"><span>zmazať</span></label></div>';
   }).join('') || '<p class="mut sm">Jedlo je prázdne.</p>';
   h += '<b>Pridať surovinu</b><div class="inl"><select name="addi"><option value="">– vyberte –</option>' + opts + '</select><input type="number" step="any" min="0" name="addq" placeholder="množstvo" style="max-width:110px"></div>' +
-    '<p class="mut sm">Zmena platí pre ' + DAYS[di].toLowerCase() + ' a ukladá sa do ' + (ownPlan(person()) ? 'jedálnička osoby ' + esc(person().name) : 'referenčného plánu') + '. Zálohu celého plánu urobíte vo Viac → Plán.</p><button type="submit" class="btn">Uložiť</button></form>';
+    '<b>Kde sa zmena uloží</b><label class="sw2"><input type="radio" name="scope" value="once" checked><span>Len jednorazovo: ' + DAYS[di].toLowerCase() + ' ' + dd + ' Ďalší týždeň sa vráti pôvodné jedlo.</span></label>' +
+    '<label class="sw2"><input type="radio" name="scope" value="plan"><span>Pre celý jedálniček: každý ' + DAYS[di].toLowerCase() + ' (' + (ownPlan(person()) ? 'jedálniček osoby ' + esc(person().name) : 'referenčný plán') + ')</span></label>' +
+    '<p class="mut sm">Zálohu celého plánu urobíte vo Viac → Plán.</p><button type="submit" class="btn">Uložiť</button>' + (hasOv ? '<button type="button" class="btn alt" data-act="peundo" data-d="' + di + '" data-slot="' + slot + '">Zrušiť jednorazovú zmenu</button>' : '') + '</form>';
   openSheet(h);
 }
 function savePlanEdit() {
   var f = $('#pef'); if (!f) return;
-  var di = +f.getAttribute('data-d'), slot = f.getAttribute('data-slot'), pl = planFor(person()), arr = (pl.days[di] || {})[slot] || [], out = [];
+  var di = +f.getAttribute('data-d'), slot = f.getAttribute('data-slot'), pl = planFor(person()), arr = slotArr(di, slot, person()), out = [];
   arr.forEach(function (it, i) {
     if (f.elements['d' + i].checked) return;
     var q = parseFloat(f.elements['q' + i].value), n = clone(it); if (q >= 0) n.q = q; out.push(n);
   });
   var ai = f.elements.addi.value, aq = parseFloat(f.elements.addq.value);
   if (ai && aq > 0) out.push({ i: ai, q: aq });
-  pl.days[di][slot] = out; if (pl === S.plan) S.planDemo = false;
-  closeSheet(); render(); toast('Jedlo upravené');
+  var scope = (f.elements.scope && f.elements.scope.value) || 'plan', k = ovKey(di, slot, person());
+  if (scope === 'once') { S.planOv = S.planOv || {}; S.planOv[k] = out; pruneOv(); closeSheet(); render(); toast('Zmena platí len ' + dateOfDi(di).split('-').reverse().map(Number).slice(0, 2).join('. ') + '.'); return; }
+  pl.days[di][slot] = out; if (pl === S.plan) S.planDemo = false; if (S.planOv) delete S.planOv[k];
+  closeSheet(); render(); toast('Jedlo upravené v celom jedálničku');
 }
 function openPersonMenu() {
   var h = '<div class="shh"><div><small>Osoba</small><h2>Zobraziť plán pre</h2></div><button class="x" data-act="closesh" aria-label="Zavrieť">×</button></div><div class="items">';
@@ -497,7 +513,8 @@ function importPlan(o, pid) {
   if (pid) { S.pplans[pid] = o; render(); toast('Jedálniček nahraný: ' + (o.name || '')); return; }
   S.plan = o; S.planDemo = false; render(); toast('Plán nahraný: ' + (o.name || ''));
 }
-function icsText() {
+function icsText() { OV_OFF = true; try { return icsText0(); } finally { OV_OFF = false; } }
+function icsText0() {
   var d = new Date(), off = (8 - (d.getDay() || 7)) % 7 || 7, ref = new Date(d.getFullYear(), d.getMonth(), d.getDate() + off);
   var L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//PeZe//SK', 'CALSCALE:GREGORIAN'], p = person();
   function stamp(dt, m) { return dt.getFullYear() + pad(dt.getMonth() + 1) + pad(dt.getDate()) + 'T' + pad(Math.floor(m / 60)) + pad(m % 60) + '00'; }
@@ -589,6 +606,7 @@ document.addEventListener('click', function (e) {
   }
   else if (a === 'mf') { S.mf = D.f; render(); }
   else if (a === 'pedit') openPlanEdit(+D.d, D.slot);
+  else if (a === 'peundo') { if (S.planOv) delete S.planOv[ovKey(+D.d, D.slot, person())]; closeSheet(); render(); toast('Jednorazová zmena zrušená'); }
   else if (a === 'pesave') savePlanEdit();
   else if (a === 'pmenu') openPersonMenu();
   else if (a === 'setactive2') { S.active = D.id; closeSheet(); render(); toast('Zobrazené: ' + person().name); }
