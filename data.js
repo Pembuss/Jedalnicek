@@ -7,11 +7,13 @@ var SHOP = {
   meat: 'Mäso a ryby', dairy: 'Mliečne výrobky a vajcia', veg: 'Zelenina a ovocie',
   bread: 'Pečivo a prílohy', pantry: 'Špajza', supp: 'Doplnky stravy'
 };
-var TAGS = { lactose: 'Laktóza', gluten: 'Lepok', egg: 'Vajcia', fish: 'Ryby', soy: 'Sója', meat: 'Mäso' };
+var TAGS = { lactose: 'Laktóza', gluten: 'Lepok', egg: 'Vajcia', fish: 'Ryby', soy: 'Sója', meat: 'Mäso', nuts: 'Orechy' };
 
 // n názov, g skupina, s kategória obchodu, u základná jednotka, ic ilustrácia, t alergény/značky,
 // k podskupina (preferované zámeny), gPer gramy na 1 ks/plátok/lyžicu (prepočet jednotiek)
 var CAT = {
+  orechy:{n:'Orechy (nesolené)',g:'O',s:'pantry',u:'g',ic:'nuts',t:['nuts']},
+  mlieko:{n:'Mlieko polotučné',g:'O',s:'dairy',u:'g',ic:'milk',t:['lactose']},
   napoj:{n:'Proteínový nápoj (NÁPOJ)',g:'O',s:'supp',u:'odmerka',ic:'drink'},
   lecitin:{n:'Lecitín granulovaný',g:'O',s:'supp',u:'lyžica',ic:'jar'},
   olivovy_olej:{n:'Olivový olej',g:'O',s:'pantry',u:'g',ic:'oliveoil'},
@@ -28,6 +30,7 @@ var CAT = {
   losos:{n:'Losos',g:'P',s:'meat',u:'g',ic:'salmon',t:['fish'],k:'ryba'},
   sardinky:{n:'Sardinky v paradajkovej omáčke',g:'P',s:'meat',u:'g',ic:'sardines',t:['fish'],k:'ryba'},
   vajce:{n:'Vajce',g:'P',s:'dairy',u:'ks',ic:'egg',t:['egg'],k:'vajce',gPer:55},
+  cizrna:{n:'Cícer (varený)',g:'P',s:'pantry',u:'g',ic:'beanscan',k:'rastlinne'},
   tofu:{n:'Tofu',g:'P',s:'dairy',u:'g',ic:'tofu',t:['soy'],k:'rastlinne'},
   socovica:{n:'Šošovica (varená)',g:'P',s:'pantry',u:'g',ic:'lentils',k:'rastlinne'},
   fazula:{n:'Fazuľa (varená)',g:'P',s:'pantry',u:'g',ic:'beanscan',k:'rastlinne'},
@@ -216,7 +219,7 @@ var STAPLES = [
   ['skoricovy','Škoricový cukor','spajza','cinnamon','bal',1,null,0],
   ['med','Med','spajza','honey','ks',1,null,0],
   ['arasid','Arašidové maslo','spajza','peanutbutter','ks',1,null,0],
-  ['orechy','Orechy (vlašské, mandle, lieskovce, kešu)','spajza','nuts','g',200,null,0],
+  ['orechy','Orechy (vlašské, mandle, lieskovce, kešu)','spajza','nuts','g',200,'orechy',0],
   ['gulicky','Guľôčky do polievky','spajza','soupbowl','bal',1,null,0],
   ['ryzovy_papier','Ryžový papier','spajza','ricepaper','bal',1,null,0],
   ['riasy','Riasy (nori)','spajza','seaweed','bal',1,null,0],

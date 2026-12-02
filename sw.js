@@ -1,6 +1,6 @@
 /* Service worker: offline kostra aplikácie + kliknutie na upozornenie */
-var CACHE = 'peze-v3';
-var FILES = ['./', 'index.html', 'styles.css', 'app.js', 'data.js', 'sync.js', 'shop.js', 'manifest.webmanifest', 'icons/icon.svg'];
+var CACHE = 'peze-v4';
+var FILES = ['./', 'index.html', 'styles.css', 'app.js', 'data.js', 'sync.js', 'shop.js', 'gen.js', 'manifest.webmanifest', 'icons/icon.svg'];
 self.addEventListener('install', function (e) { e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); })); });
 self.addEventListener('activate', function (e) { e.waitUntil(caches.keys().then(function (k) { return Promise.all(k.filter(function (n) { return n !== CACHE; }).map(function (n) { return caches.delete(n); })); }).then(function () { return self.clients.claim(); })); });
 self.addEventListener('fetch', function (e) {

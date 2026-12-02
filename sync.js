@@ -5,8 +5,8 @@
 var CFG = window.PEZE_CFG || {};
 var ON = !!(CFG.url && CFG.anon);
 var AUTHK = 'peze.auth', PUSHK = 'peze.push';
-var KEYS = ['plan', 'planDemo', 'persons', 'times', 'log', 'water', 'pantry', 'items', 'manual', 'ticks', 'stores', 'nset', 'planAdd', 'trip', 'lastTrip', 'cats', 'catlearn', 'typemap'];
-var MAPKEYS = ['log', 'water', 'pantry', 'items', 'manual', 'ticks', 'catlearn', 'typemap']; // zlučujú sa po záznamoch, aby sa zápisy viacerých členov nestratili
+var KEYS = ['plan', 'planDemo', 'persons', 'times', 'log', 'water', 'pantry', 'items', 'manual', 'ticks', 'stores', 'nset', 'planAdd', 'trip', 'lastTrip', 'cats', 'catlearn', 'typemap', 'pplans', 'nmeta'];
+var MAPKEYS = ['log', 'water', 'pantry', 'items', 'manual', 'ticks', 'catlearn', 'typemap', 'pplans']; // zlučujú sa po záznamoch, aby sa zápisy viacerých členov nestratili
 var base = {};
 var auth = null, cloud = null, admin = null, snap = {}, ready = false, pushOn = false;
 var st = { msg: '', busy: false, email: '', last: 0, users: null };
@@ -93,6 +93,7 @@ function pull() {
     cloud = { hid: r.id, rev: r.rev };
     if (took) {
       if (!S.persons.some(function (p) { return p.id === S.active; })) S.active = S.persons[0].id;
+      if (P().resnap) P().resnap();
       P().render();
     }
     st.last = Date.now();
