@@ -611,3 +611,11 @@ input[type=search]{flex:1}
 [data-theme="ladova"] .dchip.td:not(.on){color:var(--accent);font-weight:700}
 [data-theme="ladova"] .seg em{background:#6b7686;color:#fff}
 [data-theme="ladova"] .seg button.on em{background:#fff;color:var(--accent)}
+
+/* kategórie, značky pod druhom, import */
+.rbr{display:block;font-style:normal;font-size:11px;font-weight:600;color:var(--accent);line-height:1.2}
+.catn{flex:1;min-width:0;border:0 !important;background:transparent !important;box-shadow:none !important;font-weight:600;padding:6px 4px}
+textarea{width:100%;font:inherit;font-size:14px;color:var(--fg);background:var(--card);border:1.5px solid var(--line);border-radius:var(--rsm);padding:10px;resize:vertical;min-height:120px;-webkit-user-select:text;user-select:text}
+[data-theme="medena"] textarea{background:#0a312a;border:1px solid rgba(201,138,94,.4);color:var(--fg)}
+[data-theme="ladova"] textarea{background:var(--bg);border:0;box-shadow:var(--ni)}
+[data-theme="kosik"] textarea{background:#fff;border:0;box-shadow:0 0 0 1px #e1e1e1 inset;color:#2f2f2f}
