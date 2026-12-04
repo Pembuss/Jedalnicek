@@ -37,7 +37,7 @@ body.lock .scroll{overflow:hidden}
 .top h1{margin:0;font-family:var(--fd);font-size:28px;line-height:1.1;letter-spacing:-.02em}
 .av{position:relative;width:44px;height:44px;border-radius:50%;background:var(--accent);color:var(--accentfg);display:grid;place-items:center;font-weight:800;font-size:18px;text-align:center}
 .av i{position:absolute;right:-4px;top:-4px;font-style:normal;font-size:10px;background:var(--fg);color:var(--bg);border-radius:99px;min-width:16px;height:16px;display:grid;place-items:center}
-.view{flex:1;padding:6px 16px 24px;display:grid;gap:12px;align-content:start}
+.view{flex:1;padding:6px 16px 24px;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-content:start}
 .tabs{position:relative;flex:none;margin:0 auto;width:100%;display:flex;justify-content:space-around;background:var(--tab);color:var(--tabfg);padding:8px 6px calc(3px + var(--sab,0px));border-top:var(--bw) solid var(--line);z-index:5}
 .tabs button{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10.5px;font-weight:700;padding:4px 10px;border-radius:var(--rsm)}
 .tabs .on{color:var(--accent)}
@@ -680,3 +680,38 @@ textarea{width:100%;font:inherit;font-size:14px;color:var(--fg);background:var(-
 .ackl{margin:0;padding-left:18px;font-size:13.5px}
 .banner.trip{display:grid;gap:6px}
 [data-theme="medena"]{--fade:#0a352c}
+
+/* 1.10: zásoby podľa miestností */
+.rooms{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;-webkit-overflow-scrolling:touch}
+.rooms .sc{flex:none;white-space:nowrap}
+.sh.room{margin-top:14px}
+.sgrp{margin:8px 0 2px;font-family:var(--fd);font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.slist{display:grid;gap:6px}
+.srow{display:flex;align-items:center;gap:6px;background:var(--card);border-radius:var(--radius);border:var(--bw) solid var(--line);padding:4px 6px 4px 6px}
+.srow .smain{flex:1;min-width:0;display:flex;align-items:center;gap:8px}
+.srow .rtxt{min-width:0}
+.srow .rtxt b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.srow .rtxt i{font-style:normal;font-size:11.5px;color:var(--muted)}
+.srow .rico{width:38px;height:38px;flex:none;border-radius:11px;background:var(--chip);display:grid;place-items:center;padding:4px}
+.srow .rico .ic{width:100%;height:100%}
+.sbtn{display:flex;gap:4px;flex:none}
+.sbtn button{width:34px;height:34px;border-radius:10px;border:1.5px solid var(--line);display:grid;place-items:center;text-align:center;font-size:12px;font-weight:800;color:var(--muted)}
+.sbtn button.on.out{background:#d9534f;border-color:#d9534f;color:#fff}
+.sbtn button.on.low{background:#e8b13a;border-color:#e8b13a;color:#3a2a00}
+.sbtn button.on.have{background:#4d9a5f;border-color:#4d9a5f;color:#fff}
+.sbtn button.on.skip{background:#8a978f;border-color:#8a978f;color:#fff}
+.srow.st-out{border-left:4px solid #d9534f}.srow.st-low{border-left:4px solid #e8b13a}
+.srow.st-skip{opacity:.62}
+.pill{position:sticky;bottom:6px;z-index:6;margin-top:10px}
+.pill .btn{display:flex;justify-content:space-between;box-shadow:0 8px 22px rgba(0,0,0,.25)}
+.seg3 button.on.st-skip{background:#8a978f;color:#fff}
+[data-theme="ladova"] .srow{background:transparent;border:0;border-bottom:1.5px solid #cdd3da;border-radius:0;padding:8px 0}
+[data-theme="ladova"] .sbtn button{background:var(--bg);border:0;box-shadow:var(--nr2)}
+[data-theme="ladova"] .srow.st-out,[data-theme="ladova"] .srow.st-low{border-left:0}
+[data-theme="medena"] .srow{background:#f7f1ea;color:#2a1a10;border:0;box-shadow:0 6px 14px rgba(0,0,0,.25)}
+[data-theme="medena"] .srow .rtxt i{color:#7a6552}[data-theme="medena"] .srow .rico{background:#efe3d6}
+[data-theme="medena"] .sbtn button{color:#7a6552;border-color:#d9c6b3}
+[data-theme="kosik"] .srow{box-shadow:0 1px 3px rgba(0,0,0,.07);border-radius:12px}
+
+.slist,#doma-list{min-width:0}
+[data-theme="medena"] .sgrp{margin:4px 4px -2px;font-weight:500;letter-spacing:.2em;color:#c9a98a}

@@ -14,10 +14,24 @@ function cats() { var c = S().cats; if (!c || !c.length) { c = S().cats = SECTIO
 function catId(id) { return cats().some(function (c) { return c.id === id; }) ? id : 'ine'; }
 function secName(id) { var c = cats().filter(function (x) { return x.id === id; })[0]; return c ? c.name : (id === 'ine' ? 'Iné' : String(id)); }
 function catIcon(id) { return SECICON[id] || 'box'; }
-var ST = { have: 'Mám', low: 'Dochádza', out: 'Došlo' };
+var ST = { have: 'Mám', low: 'Dochádza', out: 'Došlo', skip: 'Netreba' };
+function isNeed(it) { var k = stateOf(it); return k === 'out' || k === 'low'; }
 var UNITS = ['ks', 'g', 'kg', 'l', 'bal'];
 var query = '', flt = 'all', scanner = null, wake = null, cache = {}, sim = [];
 var shopSec = { ovocie: 'veg', pecivo: 'bread' };
+
+/* ---------- miestnosti (zásoby) ---------- */
+var ROOMS0 = [['chladnicka', 'Chladnička'], ['mraziak', 'Mraziak'], ['spajza', 'Špajza'], ['kupelna', 'Kúpeľňa a drogéria'], ['domacnost', 'Domácnosť a ostatné']];
+var CATROOM = { ovocie: 'chladnicka', mliecne: 'chladnicka', maso: 'chladnicka', ryby: 'chladnicka', mrazene: 'mraziak', pecivo: 'spajza', spajza: 'spajza', korenie: 'spajza', napoje: 'spajza', sladke: 'spajza', doplnky: 'spajza', drogeria: 'kupelna', lekaren: 'kupelna', dieta: 'domacnost', domacnost: 'domacnost', zvierata: 'domacnost', zahrada: 'domacnost', ine: 'domacnost' };
+function rooms() { var r = S().rooms; if (!r || !r.length) r = S().rooms = ROOMS0.map(function (x) { return { id: x[0], name: x[1] }; }); return r; }
+function roomName(id) { var r = rooms().filter(function (x) { return x.id === id; })[0]; return r ? r.name : ''; }
+function roomOf(it) {
+  var rs = rooms(), has = function (id) { return rs.some(function (x) { return x.id === id; }); };
+  if (it.room && has(it.room)) return it.room;
+  var d = CATROOM[it.cat || 'ine']; if (d && has(d)) return d;
+  return has('domacnost') ? 'domacnost' : rs[rs.length - 1].id;
+}
+function roomOptions(sel) { return rooms().map(function (r) { return '<option value="' + esc(r.id) + '"' + (r.id === sel ? ' selected' : '') + '>' + esc(r.name) + '</option>'; }).join(''); }
 
 /* ---------- pomocné ---------- */
 function user() { return (window.PEZE_SYNC && PEZE_SYNC.user && PEZE_SYNC.user()) || 'ja'; }
@@ -26,7 +40,7 @@ function norm(s) { return String(s || '').toLowerCase().normalize('NFD').replace
 var STID = {}; STAPLES.forEach(function (x) { STID[x[0]] = x; });
 function iconOf(it) { var st = !it.custom && STID[it.id]; return st ? st[3] : (it.ic || 'box'); }
 function items() { return Object.keys(S().items).map(function (k) { return S().items[k]; }); }
-function stateOf(it) { if (it.trk) return it.q <= 0 ? 'out' : (it.q <= (it.min || 0) ? 'low' : 'have'); return it.state || 'have'; }
+function stateOf(it) { if (it.state === 'skip') return 'skip'; if (it.trk) return it.q <= 0 ? 'out' : (it.q <= (it.min || 0) ? 'low' : 'have'); return it.state || 'have'; }
 function fq(q, u) {
   if (u === 'kg') return fx(q, q % 1 ? 1 : 0) + ' kg';
   if (u === 'l') return fx(q, q % 1 ? 1 : 0) + ' l';
@@ -132,7 +146,7 @@ function findSimilar(name, code, skipId) {
   return out;
 }
 var dupCtx = null;
-function dupStateText(m) { return m.kind === 'manual' ? 'jednorazovo na zozname' : (m.st === 'have' ? 'máte doma' : m.st === 'low' ? 'dochádza' : 'je na zozname'); }
+function dupStateText(m) { return m.kind === 'manual' ? 'jednorazovo na zozname' : (m.st === 'have' ? 'máte doma' : m.st === 'skip' ? 'netreba' : m.st === 'low' ? 'dochádza' : 'je na zozname'); }
 function guardDup(name, code, proceed, p) {
   var ms = findSimilar(name, code);
   if (!ms.length) return proceed();
@@ -169,7 +183,7 @@ function dupGroups() {
   });
   return { groups: groups, once: once };
 }
-var STRANK = { have: 0, low: 1, out: 2 };
+var STRANK = { skip: -1, have: 0, low: 1, out: 2 };
 function mergeItems(keepId, ids) {
   var S_ = S(), k = S_.items[keepId]; if (!k) return;
   k.prods = k.prods || [];
@@ -230,7 +244,7 @@ function buildList() {
   var rows = {}, T = S().ticks || {};
   items().forEach(function (it) {
     var st = stateOf(it);
-    if (st !== 'have') rows['i:' + it.id] = { key: 'i:' + it.id, kind: 'item', id: it.id, n: it.n, ic: iconOf(it), sec: it.cat, q: it.bq || 1, u: it.u, st: st, note: it.note || '', brands: brandsOf(it), src: {} };
+    if (st === 'out' || st === 'low') rows['i:' + it.id] = { key: 'i:' + it.id, kind: 'item', id: it.id, n: it.n, ic: iconOf(it), sec: it.cat, q: it.bq || 1, u: it.u, st: st, note: it.note || '', brands: brandsOf(it), src: {} };
   });
   var pa = S().planAdd, warn = [];
   if (pa) {
@@ -281,28 +295,39 @@ function ackBanner() {
 function view() {
   ensureAuto();
   var nv = S().nv || 'nakup', L = buildList(), left = L.rows.filter(function (r) { return !r.tick; }).length;
-  var h = '<div class="seg main"><button class="' + (nv === 'nakup' ? 'on' : '') + '" data-nact="nv" data-v="nakup">Nákup' + (L.rows.length ? ' <em>' + left + '</em>' : '') + '</button><button class="' + (nv === 'doma' ? 'on' : '') + '" data-nact="nv" data-v="doma">Doma</button></div>' + ackBanner();
+  var h = '<div class="seg main"><button class="' + (nv === 'nakup' ? 'on' : '') + '" data-nact="nv" data-v="nakup">Nákup' + (L.rows.length ? ' <em>' + left + '</em>' : '') + '</button><button class="' + (nv === 'doma' ? 'on' : '') + '" data-nact="nv" data-v="doma">Zásoby</button></div>' + ackBanner();
   return h + (nv === 'doma' ? '<div class="nbar"><button class="btn" data-nact="add">' + tab('plus') + ' Pridať</button><button class="btn alt" data-nact="scan">' + tab('scan') + ' Skenovať</button><button class="btn alt icon" data-nact="cfg" aria-label="Nastavenia nákupu">' + tab('gear') + '</button></div>' + metaHtml() + domaView() : nakupView(L));
 }
-function tileHtml(it) {
-  var st = stateOf(it), sub = it.trk ? fq(it.q, it.u) : ST[st];
-  return '<div class="tile st-' + st + '"><button class="tmain" data-nact="cyc" data-id="' + it.id + '"><span class="ticon">' + ico(iconOf(it)) + '</span><b>' + esc(it.n) + '</b><i>' + esc(sub) + '</i></button><button class="tmore" data-nact="edit" data-id="' + it.id + '" aria-label="Upraviť">⋯</button></div>';
+var SB = [['out', '!', 'Došlo'], ['low', '½', 'Dochádza'], ['have', '✓', 'Mám'], ['skip', '–', 'Netreba']];
+function stockRow(it) {
+  var st = stateOf(it), sub = it.trk ? fq(it.q, it.u) + ' · ' + ST[st] : ST[st];
+  return '<div class="srow st-' + st + '"><button class="smain" data-nact="edit" data-id="' + it.id + '"><span class="rico">' + ico(iconOf(it)) + '</span><span class="rtxt"><b>' + esc(it.n) + '</b>' + (it.note ? '<em class="rbr">' + esc(it.note) + '</em>' : '') + '<i>' + esc(sub) + '</i></span></button>' +
+    '<span class="sbtn">' + SB.map(function (b) { return '<button class="' + b[0] + (st === b[0] ? ' on' : '') + '" data-nact="stset" data-id="' + it.id + '" data-st="' + b[0] + '" aria-label="' + b[2] + '">' + b[1] + '</button>'; }).join('') + '</span></div>';
 }
 function domaListHtml() {
-  var q = norm(query), all = items().filter(function (it) { return (!q || norm(it.n).indexOf(q) >= 0) && (flt === 'all' || stateOf(it) !== 'have'); }), h = '';
-  cats().forEach(function (sc) {
-    var rows = all.filter(function (it) { return catId(it.cat) === sc.id; }); if (!rows.length) return;
-    rows.sort(function (a, b) { return a.n.localeCompare(b.n, 'sk'); });
-    h += '<h3 class="sh">' + esc(sc.name) + ' <em>' + rows.length + '</em></h3><div class="tiles">' + rows.map(tileHtml).join('') + '</div>';
+  var q = norm(query), rsel = S().rsel || 'all', all = items().filter(function (it) { return (!q || norm(it.n).indexOf(q) >= 0) && (q || rsel === 'all' || roomOf(it) === rsel); }), h = '';
+  var order = { out: 0, low: 1, have: 2, skip: 3 };
+  rooms().forEach(function (r) {
+    var rs = all.filter(function (it) { return roomOf(it) === r.id; }); if (!rs.length) return;
+    if (rsel === 'all' || q) h += '<h3 class="sh room">' + esc(r.name) + ' <em>' + rs.length + '</em></h3>';
+    cats().forEach(function (sc) {
+      var cr = rs.filter(function (it) { return catId(it.cat) === sc.id; }); if (!cr.length) return;
+      cr.sort(function (a, b) { return a.n.localeCompare(b.n, 'sk'); });
+      h += '<h4 class="sgrp">' + esc(sc.name) + '</h4><div class="slist">' + cr.map(stockRow).join('') + '</div>';
+    });
   });
   return h || '<p class="mut pad">Nič nezodpovedá výberu.</p>';
 }
 function domaView() {
-  var n = items().length, low = items().filter(function (it) { return stateOf(it) !== 'have'; }).length;
+  var n = items().length, need = items().filter(isNeed).length, rsel = S().rsel || 'all';
   if (!n) return '<section class="card"><b>Predvyplnený katalóg</b><p class="mut sm">Pripravil som zoznam bežných tovarov (potraviny aj drogéria a domácnosť). Vyberte, čo vy bežne kupujete.</p><div class="btns"><button class="btn" data-nact="seed">Použiť odporúčaný výber</button><button class="btn alt" data-nact="pick">Vybrať ručne</button></div></section>';
-  return '<div class="inl"><input id="nq" type="search" placeholder="Hľadať tovar" value="' + esc(query) + '" autocomplete="off"></div>' +
-    '<div class="chipsel"><button class="sc ' + (flt === 'all' ? 'on' : '') + '" data-nact="flt" data-f="all">Všetko (' + n + ')</button><button class="sc ' + (flt === 'need' ? 'on' : '') + '" data-nact="flt" data-f="need">Dochádza a došlo (' + low + ')</button><button class="sc" data-nact="pick">Katalóg</button></div>' +
-    '<p class="mut sm pad">Ťuknutím na dlaždicu meníte stav: Mám → Dochádza → Došlo. Tri bodky otvoria podrobnosti.</p><div id="doma-list">' + domaListHtml() + '</div>';
+  var chips = '<button class="sc ' + (rsel === 'all' ? 'on' : '') + '" data-nact="room" data-r="all">Všetko <b>' + n + '</b></button>' + rooms().map(function (r) {
+    var k = items().filter(function (it) { return roomOf(it) === r.id && isNeed(it); }).length;
+    return '<button class="sc ' + (rsel === r.id ? 'on' : '') + '" data-nact="room" data-r="' + esc(r.id) + '">' + esc(r.name) + (k ? ' <b>' + k + '</b>' : '') + '</button>';
+  }).join('');
+  return '<div class="inl"><input id="nq" type="search" placeholder="Hľadať tovar" value="' + esc(query) + '" autocomplete="off"></div><div class="rooms">' + chips + '</div>' +
+    '<p class="mut sm pad0">Stav tovaru nastavíte tlačidlami vpravo: Došlo, Dochádza, Mám, Netreba. Ťuknutím na názov upravíte tovar.</p><div id="doma-list">' + domaListHtml() + '</div>' +
+    '<div class="pill"><button class="btn" data-nact="nv" data-v="nakup"><span>Na nákup</span><span>' + need + (need === 1 ? ' tovar' : need > 1 && need < 5 ? ' tovary' : ' tovarov') + '</span></button></div>';
 }
 function rowHtml(r) {
   var who = r.tick ? '<span class="who">' + esc((r.tick.by || '?').charAt(0).toUpperCase()) + '</span>' : '';
@@ -328,7 +353,7 @@ function nakupView(L) {
   h += '<div class="chipsel">' + (pa ? '<span class="sc on">Z jedálnička zapnuté' + (pa.excl && Object.keys(pa.excl).length ? ' · vynechané jedlá ' + Object.keys(pa.excl).length : '') + '</span><button class="sc" data-nact="planclear">Odstrániť</button><button class="sc" data-nact="planopen">Zmeniť</button>' : '<button class="sc" data-nact="planopen">Doplniť z jedálnička</button>') + '</div>';
   if (L.warn.length) h += '<section class="card warnbox"><b>Bez náhrady</b><p class="mut sm">' + esc(L.warn.join('; ')) + '</p></section>';
   if (!rows.length && !items().length) return h + domaView();
-  if (!rows.length) return h + '<section class="card"><b>Zoznam je prázdny</b><p class="mut sm">Čo dochádza, označte v časti Doma. Pridať môžete aj ručne alebo naskenovať čiarový kód.</p></section>';
+  if (!rows.length) return h + '<section class="card"><b>Zoznam je prázdny</b><p class="mut sm">Čo dochádza, označte v časti Zásoby. Pridať môžete aj ručne alebo naskenovať čiarový kód.</p></section>';
   var nOut = rows.filter(function (r) { return !r.tick && r.st === 'out'; }).length, nLow = rows.filter(function (r) { return !r.tick && r.st === 'low'; }).length, nRest = rows.filter(function (r) { return !r.tick; }).length - nOut - nLow;
   h += '<div class="nsum"><span class="stc out">Došlo ' + nOut + '</span><span class="stc low">Dochádza ' + nLow + '</span><span class="stc add">Ostatné ' + nRest + '</span></div>';
   h += '<div class="prog"><div class="bar"><span style="width:' + Math.round(done / rows.length * 100) + '%"></span></div><span>' + done + ' z ' + rows.length + '</span></div>';
@@ -388,20 +413,20 @@ function planSheetHtml() {
 }
 
 /* ---------- pridanie tovaru ---------- */
-var catUser = false;
+var catUser = false, roomUser = false;
 function catOptions(sel) { return cats().map(function (c) { return '<option value="' + esc(c.id) + '"' + (c.id === sel ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join(''); }
 function addSheet() {
-  catUser = false;
+  catUser = false; roomUser = false;
   U().openSheet('<div class="shh"><div><small>Nákup</small><h2>Pridať tovar</h2></div><button class="x" data-act="closesh">×</button></div><div class="pf"><label class="fl">Názov<input id="na-name" autocomplete="off" placeholder="napr. mlieko"></label><div id="na-sugg" class="items"></div>' +
     '<div class="two"><label class="fl">Množstvo<input id="na-q" type="number" step="0.1" min="0" value="1"></label><label class="fl">Jednotka<select id="na-u">' + UNITS.map(function (u) { return '<option>' + u + '</option>'; }).join('') + '</select></label></div>' +
-    '<label class="fl">Kategória<select id="na-s" data-nbind="nacat">' + catOptions('ine') + '</select></label><p class="mut sm" id="na-hint"></p><p class="gen-box gen-warn sm" id="na-dup" hidden></p>' +
+    '<div class="two"><label class="fl">Kategória<select id="na-s" data-nbind="nacat">' + catOptions('ine') + '</select></label><label class="fl">Miestnosť<select id="na-r" data-nbind="narm">' + roomOptions(roomOf({ cat: 'ine' })) + '</select></label></div><p class="mut sm" id="na-hint"></p><p class="gen-box gen-warn sm" id="na-dup" hidden></p>' +
     '<div class="btns"><button class="btn" data-nact="addlist">Na zoznam</button><button class="btn alt" data-nact="addstock">Medzi stále tovary</button></div>' +
     '<div class="btns"><button class="btn alt" data-nact="online">Hľadať online</button><button class="btn alt" data-nact="scan">' + tab('scan') + ' Skenovať</button></div><div id="on-res" class="items"></div></div>');
 }
 function $(s) { return document.querySelector(s); }
 function suggest() {
   var nm = $('#na-name').value, n = norm(nm), box = $('#na-sugg'); if (!box) return;
-  if (!catUser) { var sg = suggestCat(nm); $('#na-s').value = sg.id; var hint = $('#na-hint'); if (hint) hint.textContent = nm.trim() && sg.why ? 'Navrhnutá kategória ' + secName(sg.id) + ' (' + sg.why + '). Môžete ju zmeniť.' : ''; }
+  if (!catUser) { var sg = suggestCat(nm); $('#na-s').value = sg.id; if (!roomUser && $('#na-r')) $('#na-r').value = roomOf({ cat: sg.id }); var hint = $('#na-hint'); if (hint) hint.textContent = nm.trim() && sg.why ? 'Navrhnutá kategória ' + secName(sg.id) + ' (' + sg.why + '). Môžete ju zmeniť.' : ''; }
   var dh = $('#na-dup'); if (dh) { var sm = n.length >= 3 ? findSimilar(nm, pendingBc) : []; dh.innerHTML = sm.length ? '<b>Pozor, podobné už existuje:</b> ' + sm.slice(0, 3).map(function (m) { return esc(m.n) + ' (' + esc(dupStateText(m)) + ')'; }).join(', ') : ''; dh.hidden = !sm.length; }
   if (n.length < 2) { box.innerHTML = ''; return; }
   var mine = items().filter(function (it) { return norm(it.n).indexOf(n) >= 0; }).slice(0, 4).map(function (it) { return { k: 'i', id: it.id, n: it.n, ic: iconOf(it), s: ST[stateOf(it)] }; });
@@ -410,6 +435,14 @@ function suggest() {
   box.innerHTML = mine.concat(cat).map(function (x) { return '<button class="it" data-nact="sugg" data-k="' + x.k + '" data-id="' + x.id + '">' + ico(x.ic) + '<span>' + esc(x.n) + '<i>' + x.s + '</i></span><span></span></button>'; }).join('');
 }
 function fromStaple(st) { return { id: st[0], n: st[1], cat: st[2], ic: st[3], u: st[4], bq: st[5], ing: st[6] || null, state: 'have', trk: 0, q: 0, min: 0 }; }
+/* nastavenie stavu tovaru jedným ťuknutím (aj pre sledované množstvo) */
+function setState(it, k) {
+  if (k === 'skip') { it.state = 'skip'; return; }
+  if (it.trk) {
+    it.state = 'have';
+    if (k === 'out') it.q = 0; else if (k === 'low') { if (!(it.min > 0)) it.min = 1; it.q = it.min; } else it.q = Math.max(it.q || 0, (it.min || 0) + 1, it.bq || 1);
+  } else it.state = k;
+}
 function setOut(it) { if (it.trk) it.q = 0; it.state = 'out'; }
 function addList() {
   var name = $('#na-name').value.trim(); if (!name) return U().toast('Zadajte názov.');
@@ -422,12 +455,12 @@ function doAddList(v) {
 }
 function addStock() {
   var name = $('#na-name').value.trim(); if (!name) return U().toast('Zadajte názov.');
-  var v = { name: name, sec: $('#na-s').value, u: $('#na-u').value, bq: parseFloat($('#na-q').value) || 1, bc: pendingBc };
+  var v = { name: name, sec: $('#na-s').value, room: ($('#na-r') || {}).value, u: $('#na-u').value, bq: parseFloat($('#na-q').value) || 1, bc: pendingBc };
   guardDup(name, v.bc, function () { doAddStock(v); });
 }
 function doAddStock(v) {
   var id = 'c' + U().uid(), name = v.name, sec = v.sec;
-  S().items[id] = { id: id, custom: 1, n: name, cat: sec, ic: guessIcon(name, sec), u: v.u, bq: v.bq, ing: null, state: 'out', trk: 0, q: 0, min: 0, bc: v.bc || undefined };
+  S().items[id] = { id: id, custom: 1, room: v.room || undefined, n: name, cat: sec, ic: guessIcon(name, sec), u: v.u, bq: v.bq, ing: null, state: 'out', trk: 0, q: 0, min: 0, bc: v.bc || undefined };
   pendingBc = null; learnCat(name, sec); U().closeSheet(); P().render(); U().toast('Pridané medzi stále tovary a na zoznam.');
 }
 
@@ -459,9 +492,9 @@ function editSheet(id) {
   var it = S().items[id]; if (!it) return;
   var nf = it.nf ? nfHtml(it.nf) : '';
   U().openSheet('<div class="shh"><div><small>Tovar</small><h2>' + esc(it.n) + '</h2></div><button class="x" data-act="closesh">×</button></div><form id="editf" class="pf" data-id="' + id + '">' +
-    '<div class="seg3">' + ['have', 'low', 'out'].map(function (k) { return '<button type="button" class="' + (stateOf(it) === k ? 'on st-' + k : '') + '" data-nact="setst" data-id="' + id + '" data-st="' + k + '">' + ST[k] + '</button>'; }).join('') + '</div>' +
+    '<div class="seg3">' + ['out', 'low', 'have', 'skip'].map(function (k) { return '<button type="button" class="' + (stateOf(it) === k ? 'on st-' + k : '') + '" data-nact="setst" data-id="' + id + '" data-st="' + k + '">' + ST[k] + '</button>'; }).join('') + '</div>' +
     '<label class="fl">Názov<input id="ei-n" value="' + esc(it.n) + '"></label>' +
-    '<div class="two"><label class="fl">Kategória<select id="ei-c">' + catOptions(catId(it.cat)) + '</select></label>' +
+    '<div class="two"><label class="fl">Miestnosť<select id="ei-r">' + roomOptions(roomOf(it)) + '</select></label><label class="fl">Kategória<select id="ei-c">' + catOptions(catId(it.cat)) + '</select></label></div><div class="two">' +
     '<label class="fl">Jednotka<select id="ei-u">' + UNITS.map(function (u) { return '<option' + (it.u === u ? ' selected' : '') + '>' + u + '</option>'; }).join('') + '</select></label></div>' +
     '<label class="fl">Koľko bežne kupujete<input id="ei-bq" type="number" step="0.1" min="0" value="' + (it.bq || 1) + '"></label>' +
     '<label class="sw2"><input type="checkbox" id="ei-trk"' + (it.trk ? ' checked' : '') + '><span>Sledovať množstvo doma (stav sa určí z množstva)</span></label>' +
@@ -484,9 +517,9 @@ function prodsHtml(it) {
 function editSave(f) {
   var it = S().items[f.getAttribute('data-id')]; if (!it) return;
   var v = function (i) { return $('#' + i).value; };
-  var oldCat = it.cat; it.n = v('ei-n').trim() || it.n; it.cat = v('ei-c'); if (it.cat !== oldCat) learnCat(it.n, it.cat); it.u = v('ei-u'); it.bq = parseFloat(v('ei-bq')) || 1; it.note = v('ei-note').trim();
+  var oldCat = it.cat; it.n = v('ei-n').trim() || it.n; it.cat = v('ei-c'); it.room = v('ei-r'); if (it.cat !== oldCat) learnCat(it.n, it.cat); it.u = v('ei-u'); it.bq = parseFloat(v('ei-bq')) || 1; it.note = v('ei-note').trim();
   it.trk = $('#ei-trk').checked ? 1 : 0; it.q = parseFloat(v('ei-q')) || 0; it.min = parseFloat(v('ei-min')) || 0; it.bc = v('ei-bc').trim();
-  if (it.trk) it.state = stateOf(it);
+  if (it.trk && it.state !== 'skip') it.state = 'have';
   U().closeSheet(); P().render(); U().toast('Uložené');
 }
 
@@ -641,6 +674,17 @@ function catSheet() {
   });
   U().openSheet(h + '</div><div class="inl pad0"><input id="cat-new" placeholder="nová kategória" autocomplete="off"><button class="btn" data-nact="catadd">Pridať</button></div>');
 }
+function roomSheet() {
+  var rs = rooms(), h = '<div class="shh"><div><small>Zásoby</small><h2>Miestnosti</h2></div><button class="x" data-act="closesh">×</button></div><p class="mut sm">Premenujte, zoraďte, pridajte alebo zmažte. Tovary zo zmazanej miestnosti sa zaradia podľa kategórie do inej miestnosti.</p><div class="items">';
+  rs.forEach(function (r, i) {
+    h += '<div class="it2"><span class="it"><span class="ordn">' + (i + 1) + '</span><input class="roomn" data-id="' + esc(r.id) + '" value="' + esc(r.name) + '" aria-label="Názov miestnosti"><span></span></span><button class="x" data-nact="roommv" data-i="' + i + '" data-d="-1" aria-label="Vyššie">' + tab('up') + '</button><button class="x" data-nact="roommv" data-i="' + i + '" data-d="1" aria-label="Nižšie">' + tab('down') + '</button>' + (rs.length > 1 ? '<button class="x" data-nact="roomdel" data-id="' + esc(r.id) + '" aria-label="Zmazať">×</button>' : '') + '</div>';
+  });
+  U().openSheet(h + '</div><div class="inl pad0"><input id="room-new" placeholder="nová miestnosť" autocomplete="off"><button class="btn" data-nact="roomadd">Pridať</button></div>');
+}
+function removeRoom(id) {
+  var S_ = S(), moved = 0; items().forEach(function (it) { if (it.room === id) { delete it.room; moved++; } });
+  S_.rooms = rooms().filter(function (r) { return r.id !== id; }); if (S_.rsel === id) S_.rsel = 'all'; return moved;
+}
 function removeCat(id) {
   var S_ = S(), moved = 0;
   items().forEach(function (it) { if (it.cat === id) { it.cat = 'ine'; moved++; } });
@@ -723,7 +767,7 @@ function cfgSheet() {
     '<b>Jedálniček v zozname</b><label class="sw2"><input type="radio" name="pm" value="manual" data-nbind="pm"' + (S_.nset.planMode === 'manual' ? ' checked' : '') + '><span>Pridávam ručne tlačidlom „Doplniť z jedálnička“</span></label>' +
     '<label class="sw2"><input type="radio" name="pm" value="auto" data-nbind="pm"' + (S_.nset.planMode === 'auto' ? ' checked' : '') + '><span>Automaticky v deň nákupu</span></label>' +
     '<label class="fl">Deň nákupu<select data-nbind="dow">' + DAYS.map(function (d, i) { return '<option value="' + i + '"' + (S_.nset.shopDow === i ? ' selected' : '') + '>' + d + '</option>'; }).join('') + '</select></label>' +
-    '<b>Katalóg a kategórie</b><button class="btn alt" data-nact="pick">Vybrať tovary, ktoré kupujete</button><button class="btn alt" data-nact="cats">Upraviť kategórie</button><button class="btn alt" data-nact="dups">Hľadať duplicity' + (function () { var d = dupGroups(); var n = d.groups.length + d.once.length; return n ? ' (' + n + ')' : ''; })() + '</button><button class="btn alt" data-nact="impopen">Importovať zo zoznamu (text)</button></div>';
+    '<b>Katalóg a kategórie</b><button class="btn alt" data-nact="pick">Vybrať tovary, ktoré kupujete</button><button class="btn alt" data-nact="cats">Upraviť kategórie</button><button class="btn alt" data-nact="rooms">Upraviť miestnosti</button><button class="btn alt" data-nact="dups">Hľadať duplicity' + (function () { var d = dupGroups(); var n = d.groups.length + d.once.length; return n ? ' (' + n + ')' : ''; })() + '</button><button class="btn alt" data-nact="impopen">Importovať zo zoznamu (text)</button></div>';
   U().openSheet(h);
 }
 function orderSheet(id) {
@@ -812,7 +856,8 @@ document.addEventListener('click', function (e) {
   else if (a === 'cfg') cfgSheet();
   else if (a === 'pick') pickSheet();
   else if (a === 'seed') seed();
-  else if (a === 'flt') { flt = D.f; P().render(); }
+  else if (a === 'room') { S_.rsel = D.r; P().render(); }
+  else if (a === 'stset') { it = S_.items[D.id]; if (!it) return; setState(it, D.st); P().render(); }
   else if (a === 'store') { S_.cs = D.id; P().render(); }
   else if (a === 'tick') { if (S_.ticks[D.key]) delete S_.ticks[D.key]; else S_.ticks[D.key] = { by: user(), at: Date.now() }; P().render(); }
   else if (a === 'rowmenu') rowMenu(D.key);
@@ -863,7 +908,7 @@ document.addEventListener('click', function (e) {
   else if (a === 'addstock') addStock();
   else if (a === 'setst') {
     it = S_.items[D.id]; if (!it) return;
-    if (it.trk) it.q = D.st === 'have' ? Math.max(it.q, (it.min || 0) + 1) : D.st === 'low' ? (it.min || 0) : 0; else it.state = D.st;
+    setState(it, D.st);
     if (D.close) U().closeSheet(); else editSheet(D.id);
     P().render();
   }
@@ -913,6 +958,10 @@ document.addEventListener('click', function (e) {
     U().closeSheet(); P().render(); U().toast('Produkt pridaný k druhu „' + at.n + '“, ten je na zozname.');
   }
   else if (a === 'cats') catSheet();
+  else if (a === 'rooms') roomSheet();
+  else if (a === 'roommv') { var rr = rooms(), ri = +D.i, rj = ri + +D.d; if (rj >= 0 && rj < rr.length) { var rt = rr[ri]; rr[ri] = rr[rj]; rr[rj] = rt; roomSheet(); P().render(); } }
+  else if (a === 'roomdel') { var mvr = removeRoom(D.id); roomSheet(); P().render(); U().toast('Miestnosť zmazaná' + (mvr ? ', ' + mvr + ' tovarov presunutých' : '') + '.'); }
+  else if (a === 'roomadd') { var rn = (($('#room-new') || {}).value || '').trim(); if (!rn) return U().toast('Zadajte názov miestnosti.'); rooms().push({ id: 'r' + U().uid(), name: rn }); roomSheet(); P().render(); }
   else if (a === 'catmv') { var cs = cats(), ci = +D.i, cj = ci + +D.d; if (cj >= 0 && cj < cs.length) { var ct = cs[ci]; cs[ci] = cs[cj]; cs[cj] = ct; catSheet(); P().render(); } }
   else if (a === 'catdel') { var mv = removeCat(D.id); catSheet(); P().render(); U().toast('Kategória zmazaná' + (mv ? ', ' + mv + ' tovarov presunutých do „Iné“' : '') + '.'); }
   else if (a === 'catadd') { var cn = (($('#cat-new') || {}).value || '').trim(); if (!cn) return U().toast('Zadajte názov kategórie.'); ensureCat(cn); catSheet(); P().render(); }
@@ -937,14 +986,16 @@ document.addEventListener('submit', function (e) {
 document.addEventListener('input', function (e) {
   if (e.target.id === 'nq') { query = e.target.value; var l = $('#doma-list'); if (l) l.innerHTML = domaListHtml(); }
   else if (e.target.id === 'na-name') suggest();
+  else if (e.target.classList && e.target.classList.contains('roomn')) { var rc = rooms().filter(function (c) { return c.id === e.target.dataset.id; })[0]; if (rc) rc.name = e.target.value || rc.name; }
   else if (e.target.classList && e.target.classList.contains('catn')) { var cc = cats().filter(function (c) { return c.id === e.target.dataset.id; })[0]; if (cc) cc.name = e.target.value || cc.name; }
   else if (e.target.classList && e.target.classList.contains('stn')) { var st = S().stores.filter(function (x) { return x.id === e.target.dataset.id; })[0]; if (st) { st.name = e.target.value || st.name; } }
 });
 document.addEventListener('change', function (e) {
   var el = e.target, b = el.getAttribute && el.getAttribute('data-nbind');
   if (el.id === 'sc-file' && el.files[0]) return decodeFile(el.files[0]);
-  if (el.classList && (el.classList.contains('stn') || el.classList.contains('catn'))) { P().render(); return; }
-  if (b === 'nacat') { catUser = true; var hh = $('#na-hint'); if (hh) hh.textContent = ''; return; }
+  if (el.classList && (el.classList.contains('stn') || el.classList.contains('catn') || el.classList.contains('roomn'))) { P().render(); return; }
+  if (b === 'nacat') { catUser = true; var hh = $('#na-hint'); if (hh) hh.textContent = ''; var rs0 = $('#na-r'); if (rs0 && !roomUser) rs0.value = roomOf({ cat: $('#na-s').value }); return; }
+  if (b === 'narm') { roomUser = true; return; }
   if (!b) return;
   var N = S().nset;
   if (b === 'learn') N.learn = el.checked ? 1 : 0;
@@ -953,6 +1004,6 @@ document.addEventListener('change', function (e) {
   P().render();
 });
 
-function init() { S().cs = S().cs || S().stores[0].id; cats(); S().catlearn = S().catlearn || {}; S().typemap = S().typemap || {}; }
+function init() { rooms(); S().cs = S().cs || S().stores[0].id; cats(); S().catlearn = S().catlearn || {}; S().typemap = S().typemap || {}; }
 window.PEZE_SHOP = { _imp: { parseList: parseList, applyImport: applyImport, suggestCat: suggestCat, guessIcon: guessIcon, matchStaple: matchStaple }, counts: function () { var L = buildList(); return { list: L.rows.filter(function (r) { return !r.tick; }).length, low: items().filter(function (it) { return stateOf(it) !== 'have'; }).length }; }, view: view, init: init, applyWake: applyWake, _t: { buildList: buildList, guessSection: guessSection, mapCats: mapCats, learnOrder: learnOrder, normProduct: normProduct } };
 })();

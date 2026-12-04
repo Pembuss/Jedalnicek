@@ -5,7 +5,7 @@
 var CFG = window.PEZE_CFG || {};
 var ON = !!(CFG.url && CFG.anon);
 var AUTHK = 'peze.auth', PUSHK = 'peze.push';
-var KEYS = ['plan', 'planDemo', 'persons', 'times', 'log', 'water', 'pantry', 'items', 'manual', 'ticks', 'stores', 'nset', 'planAdd', 'trip', 'lastTrip', 'cats', 'catlearn', 'typemap', 'pplans', 'nmeta', 'planOv', 'nlog', 'nack'];
+var KEYS = ['plan', 'planDemo', 'persons', 'times', 'log', 'water', 'pantry', 'items', 'manual', 'ticks', 'stores', 'nset', 'planAdd', 'trip', 'lastTrip', 'cats', 'catlearn', 'typemap', 'pplans', 'nmeta', 'planOv', 'nlog', 'nack', 'rooms'];
 var MAPKEYS = ['log', 'water', 'pantry', 'items', 'manual', 'ticks', 'catlearn', 'typemap', 'pplans', 'planOv', 'nlog', 'nack']; // zlučujú sa po záznamoch, aby sa zápisy viacerých členov nestratili
 var base = {};
 var auth = null, cloud = null, admin = null, snap = {}, ready = false, pushOn = false;
