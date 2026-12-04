@@ -34,6 +34,8 @@ function fq(q, u) {
   return U().fmtQ(q, u);
 }
 function curStore() { var st = S().stores; return st.filter(function (x) { return x.id === S().cs; })[0] || st[0]; }
+/* obchod pre zobrazenie: pri nákupe „bez obchodu“ / „iný obchod“ sa použije predvolené poradie a nič sa nenaučí */
+function viewStore() { var t = S().trip; if (t && !t.store) return { id: null, name: t.label || 'Bez obchodu', order: [] }; return curStore(); }
 function orderOf(st) { var ids = cats().map(function (c) { return c.id; }), o = st.order.filter(function (x) { return ids.indexOf(x) >= 0; }); ids.forEach(function (x) { if (o.indexOf(x) < 0) o.push(x); }); return o; }
 function sectionOfIng(id) {
   var c = CAT[id], t = c.t || [];
@@ -58,7 +60,7 @@ var KW = [
   ['mrazene', 'mrazen|hranolk'],
   ['ryby', 'ryba|ryb\\b|rybi|losos|tuniak|treska|sardin|makrel|pstruh|pangas'],
   ['maso', 'maso|masa|sunka|salam|klobas|slanin|kurac|moraci|morca|hovadz|bravcov|parky|parok|spekack|mlete|nugetk|mast\\b|sviecko|kare\\b|bravcova'],
-  ['mliecne', 'mliek|jogurt|syr|tvaroh|mascarpone|maslo|smotan|slahac|vajc|kefir|tofu|palmarin|drozdi|majonez|feta|niva|mozzarell'],
+  ['mliecne', 'mliek|margarin|jogurt|syr|tvaroh|mascarpone|maslo|smotan|slahac|vajc|kefir|tofu|palmarin|drozdi|majonez|feta|niva|mozzarell'],
   ['pecivo', 'chlieb|rozok|rozky|pecivo|zemle|zemla|bagety|cestovin|spagety|rezanc|struhank|ryza|cereal|vlock|krupica|halusk|listkov|skrob|obilnin|musli'],
   ['ovocie', 'jablk|banan|pomaranc|citron|mandarin|paradaj|uhork|paprik|mrkv|zemiak|cibul|cesnak|salat|ovocie|zelenin|hrozn|jahod|cucoried|kiwi|avokad|brokolic|zeler|petrzlen|kaler|cvikl|cuket|hokaido|hokkaido|orech|spenat|hrasok|fazul'],
   ['napoje', 'voda|mineral|dzus|kava|caj\\b|caje|pivo|vino|sampansk|kofola|malinovk|limonad|napoj|sirup|granko'],
@@ -209,7 +211,7 @@ function guessIcon(name, cat) {
 function mapCats(tags) {
   var t = (tags || []).join(' ');
   var kw = [['dieta', /baby|infant|toddler|nutrilon/], ['zvierata', /pet-food|cat-food|dog-food|animal/], ['lekaren', /medic|vitamin|supplement|pharma/], ['drogeria', /shampoo|toothpaste|soap|deodorant|cosmetic|hygiene|skin/],
-    ['domacnost', /cleaning|detergent|dish|laundry|household|toilet-paper|trash/], ['mrazene', /frozen/], ['mliecne', /milk|dairy|yogurt|cheese|egg|butter|cream/], ['pecivo', /bread|bakery|pastr|pasta|cereal|noodle/], ['ryby', /fish|seafood|tuna|salmon/], ['maso', /meat|sausage|ham|poultry|chicken|beef|pork/],
+    ['domacnost', /cleaning|detergent|dish|laundry|household|toilet-paper|trash/], ['mrazene', /frozen/], ['mliecne', /milk|dairy|yogurt|cheese|egg|butter|cream|margarin|spreadable/], ['pecivo', /bread|bakery|pastr|pasta|cereal|noodle/], ['ryby', /fish|seafood|tuna|salmon/], ['maso', /meat|sausage|ham|poultry|chicken|beef|pork/],
     ['ovocie', /fruit|vegetable|salad|potato/], ['napoje', /beverage|water|juice|coffee|tea|soda|beer|wine/], ['sladke', /snack|chocolate|candy|biscuit|sweet|cookie|chips/],
     ['korenie', /oil|spice|sauce|vinegar|condiment/], ['spajza', /rice|legume|canned|bean|flour|sugar/]];
   for (var i = 0; i < kw.length; i++) if (kw[i][1].test(t)) return kw[i][0];
@@ -263,12 +265,24 @@ function metaHtml() {
   var m = S().nmeta; if (!m || !m.at) return '<p class="nmeta">Zoznam zatiaľ nikto neupravoval.</p>';
   return '<p class="nmeta">Zoznam naposledy upravil(a) <b>' + esc(whoName(m.by)) + '</b> · ' + esc(whenText(m.at)) + '</p>';
 }
+function ackBanner() {
+  var me = user(), L = S().nlog || {}, ack = (S().nack || {})[me] || 0;
+  var es = Object.keys(L).map(function (k) { return L[k]; }).filter(function (e) { return e.by !== me && e.at > ack; }).sort(function (a, b) { return b.at - a.at; });
+  if (!es.length) return '';
+  var h = '<section class="card ackbox"><b>Zmeny od ostatných</b>', n = 0;
+  es.forEach(function (e) {
+    h += '<div class="ackh"><b>' + esc(whoName(e.by)) + '</b> · ' + esc(whenText(e.at)) + '</div><ul class="ackl">';
+    e.t.forEach(function (x) { if (n++ < 14) h += '<li>' + esc(x) + '</li>'; });
+    h += '</ul>';
+  });
+  if (n > 14) h += '<p class="mut sm">… a ' + (n - 14) + ' ďalších zmien</p>';
+  return h + '<button class="btn" data-nact="ack">Rozumiem</button></section>';
+}
 function view() {
   ensureAuto();
-  var nv = S().nv || 'doma', L = buildList(), left = L.rows.filter(function (r) { return !r.tick; }).length;
-  var h = '<div class="seg"><button class="' + (nv === 'doma' ? 'on' : '') + '" data-nact="nv" data-v="doma">Doma</button><button class="' + (nv === 'nakup' ? 'on' : '') + '" data-nact="nv" data-v="nakup">Nákup' + (L.rows.length ? ' <em>' + left + '</em>' : '') + '</button></div>';
-  h += '<div class="nbar"><button class="btn" data-nact="add">' + tab('plus') + ' Pridať</button><button class="btn alt" data-nact="scan">' + tab('scan') + ' Skenovať</button><button class="btn alt icon" data-nact="cfg" aria-label="Nastavenia nákupu">' + tab('gear') + '</button></div>';
-  return h + metaHtml() + (nv === 'doma' ? domaView() : nakupView(L));
+  var nv = S().nv || 'nakup', L = buildList(), left = L.rows.filter(function (r) { return !r.tick; }).length;
+  var h = '<div class="seg main"><button class="' + (nv === 'nakup' ? 'on' : '') + '" data-nact="nv" data-v="nakup">Nákup' + (L.rows.length ? ' <em>' + left + '</em>' : '') + '</button><button class="' + (nv === 'doma' ? 'on' : '') + '" data-nact="nv" data-v="doma">Doma</button></div>' + ackBanner();
+  return h + (nv === 'doma' ? '<div class="nbar"><button class="btn" data-nact="add">' + tab('plus') + ' Pridať</button><button class="btn alt" data-nact="scan">' + tab('scan') + ' Skenovať</button><button class="btn alt icon" data-nact="cfg" aria-label="Nastavenia nákupu">' + tab('gear') + '</button></div>' + metaHtml() + domaView() : nakupView(L));
 }
 function tileHtml(it) {
   var st = stateOf(it), sub = it.trk ? fq(it.q, it.u) : ST[st];
@@ -293,29 +307,38 @@ function domaView() {
 function rowHtml(r) {
   var who = r.tick ? '<span class="who">' + esc((r.tick.by || '?').charAt(0).toUpperCase()) + '</span>' : '';
   var q = fq(r.q, r.u), meta = [];
-  if (r.src.plan) meta.push('z jedálnička');
-  if (r.st === 'out') meta.push('došlo'); else if (r.st === 'low') meta.push('dochádza');
   if (r.note) meta.push(r.note);
   var stat = r.tick ? 'V košíku' : r.st === 'out' ? 'Došlo' : r.st === 'low' ? 'Dochádza' : r.src.plan ? 'Plán' : 'Pridané';
-  return '<div class="nrow ' + (r.tick ? 'done' : '') + ' st-' + r.st + '"><button class="nmain" data-nact="tick" data-key="' + esc(r.key) + '"><span class="rico">' + ico(r.ic) + '</span><span class="rtxt"><b>' + esc(r.n) + '</b>' + (r.brands ? '<em class="rbr">' + esc(r.brands) + '</em>' : '') + '<i><span class="mq">' + esc(q) + (meta.length ? ' · ' : '') + '</span>' + esc(meta.join(' · ')) + '</i></span>' + who + '<span class="chk' + (r.tick ? ' on' : '') + '">' + (r.tick ? tab('check') : '') + '</span><span class="rq">' + esc(q) + '</span><span class="rs">' + stat + '</span></button><button class="tmore" data-nact="rowmenu" data-key="' + esc(r.key) + '" aria-label="Možnosti">⋯</button></div>';
+  return '<div class="nrow ' + (r.tick ? 'done' : '') + ' st-' + r.st + '"><button class="nmain" data-nact="tick" data-key="' + esc(r.key) + '"><span class="rico">' + ico(r.ic) + '</span><span class="rtxt"><b>' + esc(r.n) + '</b>' + (r.brands ? '<em class="rbr">' + esc(r.brands) + '</em>' : '') + '<i>' + stateChip(r) + ' <span class="mq">' + esc(q) + (meta.length ? ' · ' : '') + '</span>' + esc(meta.join(' · ')) + '</i></span>' + who + '<span class="chk' + (r.tick ? ' on' : '') + '">' + (r.tick ? tab('check') : '') + '</span><span class="rq">' + esc(q) + '</span><span class="rs">' + stat + '</span></button><button class="tmore" data-nact="rowmenu" data-key="' + esc(r.key) + '" aria-label="Možnosti">⋯</button></div>';
 }
+function stateChip(r) {
+  var c = r.st === 'out' ? ['out', 'Došlo'] : r.st === 'low' ? ['low', 'Dochádza'] : r.src && r.src.plan ? ['plan', 'Z jedálnička'] : ['add', 'Pridané'];
+  return '<span class="stc ' + c[0] + '">' + c[1] + '</span>';
+}
+function urg(r) { return r.st === 'out' ? 0 : r.st === 'low' ? 1 : 2; }
 function nakupView(L) {
-  var S_ = S(), st = curStore(), tr = S_.trip, rows = L.rows, done = rows.filter(function (r) { return r.tick; }).length, h = '';
-  h += '<div class="chipsel">' + S_.stores.map(function (x) { return '<button class="sc ' + (x.id === st.id ? 'on' : '') + '" data-nact="store" data-id="' + x.id + '">' + esc(x.name) + '</button>'; }).join('') + '</div>';
-  if (tr) h += '<section class="card banner"><b>' + (tr.by === user() ? 'Nakupujete' : esc(tr.by) + ' práve nakupuje') + '</b><span class="mut sm">' + esc((S_.stores.filter(function (x) { return x.id === tr.store; })[0] || { name: '' }).name) + ' od ' + new Date(tr.at).toLocaleTimeString('sk-SK', { hour: '2-digit', minute: '2-digit' }) + '</span></section>';
+  var S_ = S(), st = viewStore(), tr = S_.trip, rows = L.rows, done = rows.filter(function (r) { return r.tick; }).length, h = '';
+  if (tr) {
+    var sn = tr.store ? ((S_.stores.filter(function (x) { return x.id === tr.store; })[0] || { name: '' }).name) : (tr.label || 'bez obchodu');
+    h += '<section class="card banner trip"><b>' + (tr.by === user() ? 'Nakupujete' : esc(whoName(tr.by)) + ' práve nakupuje') + '</b><span class="mut sm">' + esc(sn) + ' od ' + new Date(tr.at).toLocaleTimeString('sk-SK', { hour: '2-digit', minute: '2-digit' }) + (tr.store ? '' : ' · poradie oddelení sa neukladá') + '</span>' +
+      '<div class="btns pad0"><button class="btn" data-nact="finish">Dokončiť nákup</button><button class="btn alt" data-nact="tripcancel">Zrušiť</button></div></section>';
+  } else h += '<button class="btn go" data-nact="trip">' + tab('shop') + ' Idem nakupovať</button>';
+  h += '<div class="nbar"><button class="btn" data-nact="add">' + tab('plus') + ' Pridať</button><button class="btn alt" data-nact="scan">' + tab('scan') + ' Skenovať</button><button class="btn alt icon" data-nact="cfg" aria-label="Nastavenia nákupu">' + tab('gear') + '</button></div>' + metaHtml();
   var pa = S_.planAdd;
   h += '<div class="chipsel">' + (pa ? '<span class="sc on">Z jedálnička zapnuté' + (pa.excl && Object.keys(pa.excl).length ? ' · vynechané jedlá ' + Object.keys(pa.excl).length : '') + '</span><button class="sc" data-nact="planclear">Odstrániť</button><button class="sc" data-nact="planopen">Zmeniť</button>' : '<button class="sc" data-nact="planopen">Doplniť z jedálnička</button>') + '</div>';
   if (L.warn.length) h += '<section class="card warnbox"><b>Bez náhrady</b><p class="mut sm">' + esc(L.warn.join('; ')) + '</p></section>';
+  if (!rows.length && !items().length) return h + domaView();
   if (!rows.length) return h + '<section class="card"><b>Zoznam je prázdny</b><p class="mut sm">Čo dochádza, označte v časti Doma. Pridať môžete aj ručne alebo naskenovať čiarový kód.</p></section>';
+  var nOut = rows.filter(function (r) { return !r.tick && r.st === 'out'; }).length, nLow = rows.filter(function (r) { return !r.tick && r.st === 'low'; }).length, nRest = rows.filter(function (r) { return !r.tick; }).length - nOut - nLow;
+  h += '<div class="nsum"><span class="stc out">Došlo ' + nOut + '</span><span class="stc low">Dochádza ' + nLow + '</span><span class="stc add">Ostatné ' + nRest + '</span></div>';
   h += '<div class="prog"><div class="bar"><span style="width:' + Math.round(done / rows.length * 100) + '%"></span></div><span>' + done + ' z ' + rows.length + '</span></div>';
   h += '<div class="thead tn"><span></span><span></span><span>Tovar</span><span>Množstvo</span><span>Stav</span></div>';
   orderOf(st).forEach(function (sec) {
     var rs = rows.filter(function (r) { return catId(r.sec) === sec; }); if (!rs.length) return;
-    rs.sort(function (a, b) { return (!!a.tick - !!b.tick) || a.n.localeCompare(b.n, 'sk'); });
+    rs.sort(function (a, b) { return (!!a.tick - !!b.tick) || (urg(a) - urg(b)) || a.n.localeCompare(b.n, 'sk'); });
     h += '<h3 class="sh">' + secName(sec) + ' <em>' + rs.filter(function (r) { return !r.tick; }).length + '</em></h3><div class="list">' + rs.map(rowHtml).join('') + '</div>';
   });
-  h += '<div class="btns pad0">' + (tr ? '<button class="btn" data-nact="finish">Dokončiť nákup</button>' : '<button class="btn" data-nact="trip">Idem nakupovať</button>') + '<button class="btn alt" data-nact="share">' + tab('share') + ' Zdieľať ako text</button></div>';
-  if (tr) h += '<div class="btns"><button class="btn alt" data-nact="tripcancel">Zrušiť „idem nakupovať“</button></div>';
+  h += '<div class="btns pad0"><button class="btn alt" data-nact="share">' + tab('share') + ' Zdieľať ako text</button></div>';
   return h;
 }
 
@@ -712,8 +735,14 @@ function orderSheet(id) {
   });
   U().openSheet(h + '</div>');
 }
+function tripSheet() {
+  var S_ = S(), cs = curStore(), h = '<div class="shh"><div><small>Nákup</small><h2>Kde nakupujete?</h2></div><button class="x" data-act="closesh">×</button></div><div class="pf"><p class="mut sm">Poradie oddelení v zozname sa prispôsobí vybranému obchodu a učí sa z toho, ako nakupujete.</p><div class="items">';
+  S_.stores.forEach(function (x) { h += '<button class="it ' + (x.id === cs.id ? 'sel' : '') + '" data-nact="tripgo" data-id="' + x.id + '"><span class="dupw">' + tab('shop') + '</span><span>' + esc(x.name) + '<i>' + (x.id === cs.id ? 'naposledy použitý' : 'uložený obchod') + '</i></span><span></span></button>'; });
+  h += '</div><b>Iný obchod alebo bez obchodu</b><p class="mut sm">Poradie oddelení sa v týchto prípadoch neuloží do žiadneho z vašich obchodov.</p><div class="inl"><input id="tr-name" placeholder="názov obchodu (voliteľné)" autocomplete="off"><button class="btn alt" data-nact="tripother">Iný obchod</button></div><button class="btn alt" data-nact="tripnone">Bez obchodu</button></div>';
+  U().openSheet(h);
+}
 function learnOrder(ticked) {
-  var st = curStore(); if (!S().nset.learn) return;
+  var st = curStore(); if (!S().nset.learn || (S().trip && !S().trip.store)) return;
   var first = {};
   ticked.forEach(function (r) { var t = r.tick.at; if (first[r.sec] == null || t < first[r.sec]) first[r.sec] = t; });
   var secs = Object.keys(first); if (secs.length < 3) return;
@@ -736,7 +765,7 @@ function rowMenu(key) {
   U().openSheet(h + '</div>');
 }
 function shareText() {
-  var L = buildList(), st = curStore(), out = ['Nákup – ' + st.name];
+  var L = buildList(), st = viewStore(), out = ['Nákup – ' + st.name];
   orderOf(st).forEach(function (sec) {
     var rs = L.rows.filter(function (r) { return catId(r.sec) === sec && !r.tick; }); if (!rs.length) return;
     out.push('', secName(sec) + ':'); rs.forEach(function (r) { out.push('• ' + r.n + ' – ' + fq(r.q, r.u)); });
@@ -800,7 +829,11 @@ document.addEventListener('click', function (e) {
     U().closeSheet(); P().render();
   }
   else if (a === 'rmdel') { delete S_.manual[D.key.slice(2)]; delete S_.ticks[D.key]; U().closeSheet(); P().render(); }
-  else if (a === 'trip') { S_.trip = { by: user(), store: curStore().id, at: Date.now() }; P().render(); }
+  else if (a === 'trip') tripSheet();
+  else if (a === 'tripgo') { S_.cs = D.id; S_.trip = { by: user(), store: D.id, at: Date.now() }; U().closeSheet(); P().render(); }
+  else if (a === 'tripother') { S_.trip = { by: user(), store: null, label: (($('#tr-name') || {}).value || '').trim() || 'Iný obchod', at: Date.now() }; U().closeSheet(); P().render(); }
+  else if (a === 'tripnone') { S_.trip = { by: user(), store: null, label: '', at: Date.now() }; U().closeSheet(); P().render(); }
+  else if (a === 'ack') { var me = user(); S_.nack = S_.nack || {}; S_.nack[me] = Date.now(); P().render(); }
   else if (a === 'tripcancel') { S_.trip = null; P().render(); }
   else if (a === 'finish') finish();
   else if (a === 'finok') doFinish();

@@ -30,18 +30,63 @@ function defaults() {
     train: { on: 0, hours: 1 },
     log: {}, water: {}, pantry: {}, shop: { days: [0, 1, 2, 3, 4, 5, 6], persons: [], weeks: 1 }, fired: {}, view: 'dnes', wd: null,
     items: {}, manual: {}, ticks: {}, stores: [{ id: 's1', name: 'Hlavný obchod', order: SECTIONS.map(function (x) { return x[0]; }) }],
-    nset: { planMode: 'manual', shopDow: 5, learn: 1 }, planAdd: null, trip: null, lastTrip: '', nv: 'doma', cats: SECTIONS.map(function (x) { return { id: x[0], name: x[1] }; }), catlearn: {}, typemap: {}, pplans: {}, nmeta: null, planOv: {}
+    nset: { planMode: 'manual', shopDow: 5, learn: 1 }, planAdd: null, trip: null, lastTrip: '', nv: 'nakup', cats: SECTIONS.map(function (x) { return { id: x[0], name: x[1] }; }), catlearn: {}, typemap: {}, pplans: {}, nmeta: null, planOv: {}, nlog: {}, nack: {}
   };
 }
 var S;
 try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) { S = null; }
 if (!S || !S.persons || !S.plan) S = defaults();
-(function () { var d = defaults(); ['items', 'manual', 'ticks', 'stores', 'nset', 'planAdd', 'trip', 'lastTrip', 'nv', 'shop', 'cats', 'catlearn', 'typemap', 'pplans', 'nmeta', 'planOv'].forEach(function (k) { if (S[k] === undefined) S[k] = d[k]; }); })();
-var SHOPKEYS = ['items', 'manual', 'ticks', 'stores', 'planAdd', 'trip', 'cats'], shopSnap = null;
+(function () { var d = defaults(); ['items', 'manual', 'ticks', 'stores', 'nset', 'planAdd', 'trip', 'lastTrip', 'nv', 'shop', 'cats', 'catlearn', 'typemap', 'pplans', 'nmeta', 'planOv', 'nlog', 'nack'].forEach(function (k) { if (S[k] === undefined) S[k] = d[k]; }); })();
+var SHOPKEYS = ['items', 'manual', 'ticks', 'stores', 'planAdd', 'trip', 'cats'], shopSnap = null, shopObj = null;
 function shopJson() { return JSON.stringify(SHOPKEYS.map(function (k) { return S[k]; })); }
-function resnap() { shopSnap = shopJson(); }
+/* stručný obraz zoznamu na porovnanie: čo presne sa zmenilo */
+var STN = { have: 'Mám', low: 'Dochádza', out: 'Došlo' };
+function shopSummary() {
+  var o = { it: {}, mn: {}, tk: {}, pa: !!S.planAdd, tr: S.trip ? 1 : 0 };
+  Object.keys(S.items || {}).forEach(function (k) { var i = S.items[k], st = i.trk ? (i.q <= 0 ? 'out' : (i.q <= (i.min || 0) ? 'low' : 'have')) : (i.state || 'have'); o.it[k] = [i.n, st]; });
+  Object.keys(S.manual || {}).forEach(function (k) { o.mn[k] = S.manual[k].n; });
+  Object.keys(S.ticks || {}).forEach(function (k) { var n = k.slice(0, 2) === 'i:' ? (S.items[k.slice(2)] || {}).n : k.slice(0, 2) === 'm:' ? (S.manual[k.slice(2)] || {}).n : (CAT[k.slice(2)] || {}).n; o.tk[k] = n || '?'; });
+  return o;
+}
+function resnap() { shopSnap = shopJson(); shopObj = shopSummary(); }
 resnap();
-function touchMeta() { try { var sj = shopJson(); if (shopSnap !== null && sj !== shopSnap) S.nmeta = { by: (window.PEZE_SYNC && window.PEZE_SYNC.user && window.PEZE_SYNC.user()) || 'ja', at: Date.now() }; shopSnap = sj; } catch (e) {} }
+function diffShop(a, b) {
+  var t = [];
+  Object.keys(b.it).forEach(function (k) {
+    if (!a.it[k]) t.push('Nový tovar: ' + b.it[k][0] + (b.it[k][1] !== 'have' ? ' (' + STN[b.it[k][1]] + ')' : ''));
+    else if (a.it[k][1] !== b.it[k][1]) t.push(b.it[k][0] + ': ' + STN[a.it[k][1]] + ' → ' + STN[b.it[k][1]]);
+  });
+  Object.keys(a.it).forEach(function (k) { if (!b.it[k]) t.push('Odstránený tovar: ' + a.it[k][0]); });
+  Object.keys(b.mn).forEach(function (k) { if (!(k in a.mn)) t.push('Pridané na zoznam: ' + b.mn[k]); });
+  Object.keys(a.mn).forEach(function (k) { if (!(k in b.mn)) t.push('Zmazané zo zoznamu: ' + a.mn[k]); });
+  var on = Object.keys(b.tk).filter(function (k) { return !(k in a.tk); }).map(function (k) { return b.tk[k]; });
+  var off = Object.keys(a.tk).filter(function (k) { return !(k in b.tk); }).map(function (k) { return a.tk[k]; });
+  if (on.length) t.push('V košíku: ' + on.slice(0, 4).join(', ') + (on.length > 4 ? ' a ' + (on.length - 4) + ' ďalších' : ''));
+  if (off.length) t.push('Vrátené z košíka: ' + off.slice(0, 4).join(', ') + (off.length > 4 ? ' a ' + (off.length - 4) + ' ďalších' : ''));
+  if (b.pa && !a.pa) t.push('Doplnené z jedálnička'); if (!b.pa && a.pa) t.push('Jedálniček odstránený zo zoznamu');
+  if (b.tr && !a.tr) t.push('Začal(a) nakupovať'); if (!b.tr && a.tr) t.push('Skončil(a) nakupovanie');
+  return t;
+}
+function logChange(texts) {
+  var me = (window.PEZE_SYNC && window.PEZE_SYNC.user && window.PEZE_SYNC.user()) || 'ja', now = Date.now(), L = S.nlog = S.nlog || {}, mine = null;
+  Object.keys(L).forEach(function (k) { if (L[k].by === me && now - L[k].at < 120000 && (!mine || L[k].at > L[mine].at)) mine = k; });
+  if (mine) { texts.forEach(function (x) { if (L[mine].t.indexOf(x) < 0) L[mine].t.push(x); }); L[mine].t = L[mine].t.slice(-20); L[mine].at = now; }
+  else L[now.toString(36) + Math.random().toString(36).slice(2, 5)] = { by: me, at: now, t: texts.slice(0, 20) };
+  var ks = Object.keys(L).sort(function (x, y) { return L[y].at - L[x].at; });
+  ks.forEach(function (k, i) { if (i >= 60 || L[k].at < now - 14 * 86400000) delete L[k]; });
+}
+function touchMeta() {
+  try {
+    var sj = shopJson();
+    if (shopSnap !== null && sj !== shopSnap) {
+      var me = (window.PEZE_SYNC && window.PEZE_SYNC.user && window.PEZE_SYNC.user()) || 'ja', nb = shopSummary();
+      S.nmeta = { by: me, at: Date.now() };
+      var t = shopObj ? diffShop(shopObj, nb) : []; if (t.length) logChange(t);
+      shopObj = nb;
+    }
+    shopSnap = sj;
+  } catch (e) {}
+}
 function save() {
   touchMeta();
   try { if (window.PEZE && window.PEZE.onSave) window.PEZE.onSave(); } catch (e) {}

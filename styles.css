@@ -31,7 +31,6 @@ input,select{font:inherit;font-size:16px;color:var(--fg);background:var(--card);
 .defs{position:absolute;width:0;height:0;overflow:hidden}
 .app{position:absolute;top:0;left:0;right:0;height:var(--appH,100%);margin:0 auto;max-width:520px;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
 .scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding-bottom:18px}
-.scroll::after{content:'';display:block;position:sticky;bottom:0;height:30px;margin-top:-30px;background:linear-gradient(to top,var(--fade,var(--bg)),transparent);pointer-events:none}
 body.lock .scroll{overflow:hidden}
 .top{display:flex;justify-content:space-between;align-items:center;padding:14px 20px 6px}
 .top small{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
@@ -654,3 +653,30 @@ textarea{width:100%;font:inherit;font-size:14px;color:var(--fg);background:var(-
 .tt .inf{position:absolute;left:12px;right:12px;top:calc(env(safe-area-inset-top) + 12px);font:12px/1.5 ui-monospace,monospace;background:rgba(0,0,0,.6);padding:8px 10px;border-radius:10px}
 .tt .cl{position:absolute;left:50%;bottom:calc(40px + var(--sab,0px));transform:translateX(-50%);background:#fff;color:#111;padding:12px 22px;border-radius:99px;font-weight:700}
 .dupw{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:800;background:var(--chip);flex:none}
+
+/* 1.9: prechod nad lištou, dominantný Nákup, stav tovaru, potvrdenie zmien */
+.tabs::before{content:'';position:absolute;left:0;right:0;bottom:100%;height:26px;background:linear-gradient(to top,var(--fade,var(--bg)),transparent);pointer-events:none}
+[data-theme="ladova"] .tabs::before,[data-theme="medena"] .tabs::before{left:-14px;right:-14px}
+.seg.main button:first-child{flex:2.2;font-size:17px;padding:13px 10px}
+.seg.main button:last-child{flex:1;font-size:13px;font-weight:600;opacity:.8}
+[data-theme="ladova"] .seg.main button:last-child{flex:1}
+.btn.go{width:100%;display:flex;align-items:center;justify-content:center;gap:10px;padding:16px;font-size:18px;font-weight:800;border-radius:calc(var(--rsm) + 4px)}
+.btn.go .ti{width:24px;height:24px}
+.stc{display:inline-block;font-style:normal;font-size:10.5px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;padding:2px 8px;border-radius:99px;vertical-align:1px}
+.stc.out{background:#d9534f;color:#fff}
+.stc.low{background:#e8b13a;color:#3a2a00}
+.stc.plan{background:var(--chip);color:var(--fg)}
+.stc.add{background:rgba(127,127,127,.2);color:inherit}
+.nsum{display:flex;gap:6px;flex-wrap:wrap}
+.nsum .stc{font-size:12px;padding:4px 11px}
+.nrow.st-out{border-left:4px solid #d9534f}
+.nrow.st-low{border-left:4px solid #e8b13a}
+[data-theme="ladova"] .nrow .stc,[data-theme="ladova"] .nsum .stc{display:none}
+[data-theme="ladova"] .nsum{display:none}
+[data-theme="ladova"] .nrow.st-out,[data-theme="ladova"] .nrow.st-low{border-left:0}
+[data-theme="kosik"] .nrow.st-out,[data-theme="kosik"] .nrow.st-low{border-left-width:4px}
+.ackbox{border:2px solid var(--accent);display:grid;gap:6px}
+.ackh{font-size:13px;margin-top:4px}
+.ackl{margin:0;padding-left:18px;font-size:13.5px}
+.banner.trip{display:grid;gap:6px}
+[data-theme="medena"]{--fade:#0a352c}
