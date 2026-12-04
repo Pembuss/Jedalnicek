@@ -101,7 +101,7 @@ body.lock .scroll{overflow:hidden}
 [data-theme="zahrada"] .hl .hname{font-size:15px}
 
 /* zoznamy */
-.list{display:grid;gap:8px}
+.list{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
 [data-theme="listok"] .list{gap:0}
 .row{display:grid;grid-template-columns:44px 1fr auto 26px;gap:10px;align-items:center;background:var(--card);border-radius:var(--radius);padding:9px 12px;border:var(--bw) solid var(--line);width:100%}
 [data-theme="listok"] .row{border-radius:0;margin-top:-1.5px}
@@ -686,11 +686,11 @@ textarea{width:100%;font:inherit;font-size:14px;color:var(--fg);background:var(-
 .rooms .sc{flex:none;white-space:nowrap}
 .sh.room{margin-top:14px}
 .sgrp{margin:8px 0 2px;font-family:var(--fd);font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
-.slist{display:grid;gap:6px}
+.slist{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
 .srow{display:flex;align-items:center;gap:6px;background:var(--card);border-radius:var(--radius);border:var(--bw) solid var(--line);padding:4px 6px 4px 6px}
 .srow .smain{flex:1;min-width:0;display:flex;align-items:center;gap:8px}
 .srow .rtxt{min-width:0}
-.srow .rtxt b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.srow .rtxt b{display:block;white-space:normal;overflow-wrap:anywhere;line-height:1.2;font-size:14px}
 .srow .rtxt i{font-style:normal;font-size:11.5px;color:var(--muted)}
 .srow .rico{width:38px;height:38px;flex:none;border-radius:11px;background:var(--chip);display:grid;place-items:center;padding:4px}
 .srow .rico .ic{width:100%;height:100%}
@@ -703,7 +703,7 @@ textarea{width:100%;font:inherit;font-size:14px;color:var(--fg);background:var(-
 .srow.st-out{border-left:4px solid #d9534f}.srow.st-low{border-left:4px solid #e8b13a}
 .srow.st-skip{opacity:.62}
 .pill{position:sticky;bottom:6px;z-index:6;margin-top:10px}
-.pill .btn{display:flex;justify-content:space-between;box-shadow:0 8px 22px rgba(0,0,0,.25)}
+.pill .btn{display:flex;width:100%;justify-content:space-between;box-shadow:0 8px 22px rgba(0,0,0,.25)}
 .seg3 button.on.st-skip{background:#8a978f;color:#fff}
 [data-theme="ladova"] .srow{background:transparent;border:0;border-bottom:1.5px solid #cdd3da;border-radius:0;padding:8px 0}
 [data-theme="ladova"] .sbtn button{background:var(--bg);border:0;box-shadow:var(--nr2)}
@@ -715,3 +715,7 @@ textarea{width:100%;font:inherit;font-size:14px;color:var(--fg);background:var(-
 
 .slist,#doma-list{min-width:0}
 [data-theme="medena"] .sgrp{margin:4px 4px -2px;font-weight:500;letter-spacing:.2em;color:#c9a98a}
+
+.srow{min-width:0}
+.srow .smain{padding:4px 0}
+@media (max-width:380px){.sbtn button{width:30px;height:30px}.sbtn{gap:3px}}
