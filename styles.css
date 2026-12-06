@@ -727,15 +727,15 @@ textarea{width:100%;font:inherit;font-size:14px;color:var(--fg);background:var(-
 .sbox input{padding-right:44px}
 .sbox .clr{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:36px;height:36px;border-radius:50%;font-size:22px;line-height:1;text-align:center;color:var(--muted);display:grid;place-items:center}
 .sbox .clr[hidden]{display:none}
-.jump{display:flex;gap:6px;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding:1px 0}
+.jump{display:grid;grid-template-columns:repeat(auto-fill,minmax(34px,1fr));gap:4px;padding:1px 0}
 .jump::-webkit-scrollbar{display:none}
-.jump button{flex:none;width:38px;height:38px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);display:grid;place-items:center;padding:4px}
+.jump button{width:100%;aspect-ratio:1;border-radius:10px;border:1.5px solid var(--line);background:var(--card);display:grid;place-items:center;padding:3px}
 .jump button .ic{width:100%;height:100%}
 .jump button.on{border-color:var(--accent);background:var(--chip);box-shadow:0 0 0 1.5px var(--accent) inset}
 [data-theme="ladova"] .jump button{border:0;box-shadow:var(--nr2);background:var(--bg)}
 [data-theme="medena"] .jump button{background:#f7f1ea;border:0}
 [data-theme="medena"] .jump button.on{box-shadow:0 0 0 2px #c98a5e inset}
-.sh[id^="sec-"]{scroll-margin-top:110px}
+.sh[id^="sec-"]{scroll-margin-top:150px}
 .totop{position:absolute;right:16px;bottom:calc(var(--navh,76px) + 14px);z-index:9;width:46px;height:46px;border-radius:50%;background:var(--accent);color:var(--accentfg);display:grid;place-items:center;box-shadow:0 6px 18px rgba(0,0,0,.3)}
 .totop[hidden]{display:none}
 .totop.up{bottom:calc(var(--navh,76px) + 76px)}
@@ -759,3 +759,4 @@ textarea{width:100%;font:inherit;font-size:14px;color:var(--fg);background:var(-
 .cd-over .cd-svg.qr{width:min(86vw,60vh);height:auto}
 .cd-num{text-align:center;font-size:22px;letter-spacing:.12em;font-variant-numeric:tabular-nums;word-break:break-all}
 .cd-hint{text-align:center;font-size:12.5px;color:#555;margin:0}
+.sbox input{width:100%}

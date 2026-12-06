@@ -143,40 +143,18 @@ function save(f) {
 function del(id) { delete cards()[id]; U().closeSheet(); P().render(); U().toast('Karta zmazaná.'); }
 
 /* ---------- skenovanie kamerou ---------- */
-var zxP = null;
-function loadZX() {
-  if (window.ZXing) return Promise.resolve(window.ZXing);
-  return zxP || (zxP = new Promise(function (res, rej) { var s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js'; s.onload = function () { res(window.ZXing); }; s.onerror = function () { zxP = null; rej(new Error('Čítačku kódov sa nepodarilo načítať. Zadajte číslo ručne.')); }; document.head.appendChild(s); }));
-}
 var BD = { ean_13: 'ean13', ean_8: 'ean8', upc_a: 'upca', code_128: 'code128', code_39: 'code39', qr_code: 'qr' };
 var ZF = { EAN_13: 'ean13', EAN_8: 'ean8', UPC_A: 'upca', CODE_128: 'code128', CODE_39: 'code39', QR_CODE: 'qr' };
 function scan() {
   stopScan();
   var keep = { n: ($('#cd-n') || {}).value || '', note: ($('#cd-note') || {}).value || '' };
-  U().openSheet('<div class="shh"><div><small>Klubové karty</small><h2>Skenovanie karty</h2></div><button class="x" data-kact="back" aria-label="Späť">×</button></div><video id="cd-video" class="scvideo" playsinline muted></video><p class="mut sm" id="cd-smsg">Zamierte kameru na čiarový alebo QR kód karty.</p><button class="btn alt" data-kact="back">Späť na zadanie čísla</button>');
+  U().openSheet('<div class="shh"><div><small>Klubové karty</small><h2>Skenovanie karty</h2></div><button class="x" data-kact="back" aria-label="Späť">×</button></div><video id="cd-video" class="scvideo" playsinline muted></video><p class="mut sm" id="cd-smsg">Zamierte kameru na čiarový alebo QR kód karty.</p><label class="btn alt filebtn">Odfotiť kartu namiesto živého obrazu<input id="cd-file" type="file" accept="image/*" capture="environment"></label><button class="btn alt" data-kact="back">Späť na zadanie čísla</button>');
   window._cdKeep = keep;
-  var msg = function (t) { var m = $('#cd-smsg'); if (m) m.textContent = t; };
-  var stopped = false, stream = null, reader = null, done = false;
-  scanStop = function () { stopped = true; if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); if (reader) try { reader.reset(); } catch (e) {} };
-  var got = function (v, f) { if (done) return; done = true; applyScan2(v, f); };
-  function applyScan2(v, f) {
-    stopScan(); U().openSheet(formHtml({ n: window._cdKeep.n, num: v, fmt: f || 'auto', note: window._cdKeep.note })); preview(); U().toast('Karta načítaná.');
-  }
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return msg('Kamera nie je dostupná (vyžaduje HTTPS). Zadajte číslo ručne.');
-  var video = $('#cd-video');
-  if ('BarcodeDetector' in window) {
-    navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false }).then(function (s) {
-      if (stopped) { s.getTracks().forEach(function (t) { t.stop(); }); return; }
-      stream = s; video.srcObject = s; video.play();
-      var det = new BarcodeDetector({ formats: Object.keys(BD) });
-      (function loop() { if (stopped) return; det.detect(video).then(function (r) { if (r && r.length) got(r[0].rawValue, BD[r[0].format]); else setTimeout(loop, 200); }).catch(function () { setTimeout(loop, 400); }); })();
-    }).catch(function () { msg('Kameru sa nepodarilo spustiť. Povoľte prístup alebo zadajte číslo ručne.'); });
-  } else {
-    loadZX().then(function (ZX) {
-      if (stopped) return; reader = new ZX.BrowserMultiFormatReader();
-      reader.decodeFromVideoDevice(null, 'cd-video', function (res) { if (res) got(res.getText(), ZF[ZX.BarcodeFormat[res.getBarcodeFormat()]]); });
-    }).catch(function (e) { msg(e.message); });
-  }
+  var msg = function (t) { var m = $('#cd-smsg'); if (m) m.textContent = t; }, done = false;
+  scanStop = window.PEZE_SCAN.start($('#cd-video'), Object.keys(BD), function (text, fmt) {
+    if (done) return; done = true; var f = ZF[fmt] || 'auto';
+    U().openSheet(formHtml({ n: keep.n, num: text, fmt: f, note: keep.note })); preview(); U().toast('Karta načítaná.');
+  }, msg).stop;
 }
 
 document.addEventListener('click', function (e) {
@@ -193,7 +171,14 @@ document.addEventListener('click', function (e) {
   else if (a === 'back') { stopScan(); var k = window._cdKeep || {}; U().openSheet(formHtml({ n: k.n, note: k.note })); }
 });
 document.addEventListener('input', function (e) { if (e.target.id === 'cd-num') preview(); });
-document.addEventListener('change', function (e) { if (e.target.id === 'cd-f') preview(); });
+document.addEventListener('change', function (e) {
+  if (e.target.id === 'cd-f') preview();
+  if (e.target.id === 'cd-file' && e.target.files[0]) {
+    var f = e.target.files[0], keep = window._cdKeep || {}, m = $('#cd-smsg'); if (m) m.textContent = 'Čítam fotku…';
+    PEZE_SCAN.decodeFile(f, Object.keys(BD)).then(function (r) { stopScan(); U().openSheet(formHtml({ n: keep.n, num: r.text, fmt: ZF[r.format] || 'auto', note: keep.note })); preview(); U().toast('Karta načítaná.'); })
+      .catch(function () { var m2 = $('#cd-smsg'); if (m2) m2.textContent = 'Kód sa na fotke nepodarilo prečítať. Skúste ostrejšiu fotku zblízka alebo zadajte číslo ručne.'; });
+  }
+});
 document.addEventListener('submit', function (e) { if (e.target.id === 'cdf') { e.preventDefault(); save(e.target); } });
 document.addEventListener('click', function (e) { if (e.target.closest('[data-act="closesh"]')) stopScan(); });
 

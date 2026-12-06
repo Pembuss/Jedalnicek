@@ -586,20 +586,8 @@ function scanSheet() {
     '<div class="inl"><input id="sc-code" inputmode="numeric" placeholder="alebo zadajte kód ručne"><button class="btn" data-nact="codego">Hľadať</button></div>' +
     '<label class="btn alt filebtn">Odfotiť alebo vybrať fotku kódu<input id="sc-file" type="file" accept="image/*" capture="environment"></label>');
   var msg = function (t) { var m = $('#sc-msg'); if (m) m.textContent = t; };
-  var done = false, got = function (code) { if (done) return; done = true; stopScan(); productSheet(code); };
-  var video = $('#sc-video'), stopped = false, stream = null, reader = null;
-  scanner = { stop: function () { stopped = true; if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); if (reader) try { reader.reset(); } catch (e) {} } };
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return msg('Kamera nie je dostupná (vyžaduje HTTPS). Zadajte kód ručne alebo odfoťte čiarový kód.');
-  if ('BarcodeDetector' in window) {
-    navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false }).then(function (s) {
-      if (stopped) { s.getTracks().forEach(function (t) { t.stop(); }); return; }
-      stream = s; video.srcObject = s; video.play();
-      var det = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e'] });
-      (function loop() { if (stopped) return; det.detect(video).then(function (r) { if (r && r.length) got(r[0].rawValue); else setTimeout(loop, 200); }).catch(function () { setTimeout(loop, 400); }); })();
-    }).catch(function () { msg('Kameru sa nepodarilo spustiť. Povoľte prístup alebo zadajte kód ručne.'); });
-  } else {
-    loadZX().then(function (ZX) { if (stopped) return; reader = new ZX.BrowserMultiFormatReader(); reader.decodeFromVideoDevice(null, 'sc-video', function (res) { if (res) got(res.getText()); }); }).catch(function (e) { msg(e.message + ' Zadajte kód ručne.'); });
-  }
+  var done = false;
+  scanner = window.PEZE_SCAN.start($('#sc-video'), ['ean_13', 'ean_8', 'upc_a', 'upc_e'], function (code) { if (done) return; done = true; stopScan(); productSheet(code); }, msg);
 }
 function decodeFile(file) {
   var msg = function (t) { var m = $('#sc-msg'); if (m) m.textContent = t; };
