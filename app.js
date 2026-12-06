@@ -30,13 +30,13 @@ function defaults() {
     train: { on: 0, hours: 1 },
     log: {}, water: {}, pantry: {}, shop: { days: [0, 1, 2, 3, 4, 5, 6], persons: [], weeks: 1 }, fired: {}, view: 'dnes', wd: null,
     items: {}, manual: {}, ticks: {}, stores: [{ id: 's1', name: 'Hlavný obchod', order: SECTIONS.map(function (x) { return x[0]; }) }],
-    nset: { planMode: 'manual', shopDow: 5, learn: 1 }, planAdd: null, trip: null, lastTrip: '', nv: 'nakup', cats: SECTIONS.map(function (x) { return { id: x[0], name: x[1] }; }), catlearn: {}, typemap: {}, pplans: {}, nmeta: null, planOv: {}, nlog: {}, nack: {}, rooms: null
+    nset: { planMode: 'manual', shopDow: 5, learn: 1 }, planAdd: null, trip: null, lastTrip: '', nv: 'nakup', cats: SECTIONS.map(function (x) { return { id: x[0], name: x[1] }; }), catlearn: {}, typemap: {}, pplans: {}, nmeta: null, planOv: {}, nlog: {}, nack: {}, rooms: null, cards: {}
   };
 }
 var S;
 try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) { S = null; }
 if (!S || !S.persons || !S.plan) S = defaults();
-(function () { var d = defaults(); ['items', 'manual', 'ticks', 'stores', 'nset', 'planAdd', 'trip', 'lastTrip', 'nv', 'shop', 'cats', 'catlearn', 'typemap', 'pplans', 'nmeta', 'planOv', 'nlog', 'nack', 'rooms'].forEach(function (k) { if (S[k] === undefined) S[k] = d[k]; }); })();
+(function () { var d = defaults(); ['items', 'manual', 'ticks', 'stores', 'nset', 'planAdd', 'trip', 'lastTrip', 'nv', 'shop', 'cats', 'catlearn', 'typemap', 'pplans', 'nmeta', 'planOv', 'nlog', 'nack', 'rooms', 'cards'].forEach(function (k) { if (S[k] === undefined) S[k] = d[k]; }); })();
 var SHOPKEYS = ['items', 'manual', 'ticks', 'stores', 'planAdd', 'trip', 'cats'], shopSnap = null, shopObj = null;
 function shopJson() { return JSON.stringify(SHOPKEYS.map(function (k) { return S[k]; })); }
 /* stručný obraz zoznamu na porovnanie: čo presne sa zmenilo */
@@ -234,7 +234,7 @@ function render() {
   }).join('');
   save();
   var vv = window.PEZE_VERSION || {}, ve = $('#ver'); if (ve) ve.textContent = 'PeZe ' + (vv.v || '?') + (vv.build ? ' · ' + vv.build : '');
-  if (window.PEZE_SHOP) PEZE_SHOP.applyWake();
+  if (window.PEZE_SHOP) { PEZE_SHOP.applyWake(); PEZE_SHOP.spy(); }
 }
 
 function mealRow(m, date, p) {
@@ -396,6 +396,7 @@ function moreView() {
     '<label class="sw2"><input type="checkbox" data-bind="trainw"' + (S.train.on ? ' checked' : '') + '><span>Pitný režim: tréning <input type="number" min="0.5" max="4" step="0.5" style="width:70px" data-bind="trainh" value="' + S.train.hours + '"> h denne</span></label>' +
     '<div class="btns"><button class="btn" data-act="perm">Povoliť upozornenia</button><button class="btn alt" data-act="ics">Exportovať do kalendára</button></div><p class="mut sm" id="permst">' + permText() + '</p></section>';
 
+  h += (window.PEZE_CARDS ? PEZE_CARDS.card() : '');
   h += (window.PEZE_SYNC ? PEZE_SYNC.card() : '');
   h += weightSection(p);
 
@@ -703,12 +704,19 @@ document.addEventListener('change', function (e) {
 function fitViewport() {
   var vv = window.visualViewport, h = Math.round((vv && vv.height) || window.innerHeight);
   if (h > 200) document.documentElement.style.setProperty('--appH', h + 'px');
+  var nv = document.getElementById('tabs'); if (nv && nv.offsetHeight) document.documentElement.style.setProperty('--navh', (nv.offsetHeight + parseFloat(getComputedStyle(nv).marginBottom || 0)) + 'px');
   if (window.scrollY || window.scrollX) window.scrollTo(0, 0);
   var de = document.documentElement, b = document.body; if (de.scrollTop) de.scrollTop = 0; if (b.scrollTop) b.scrollTop = 0;
 }
 ['resize', 'scroll', 'orientationchange', 'pageshow', 'focusout'].forEach(function (ev) { window.addEventListener(ev, function () { setTimeout(fitViewport, ev === 'focusout' ? 250 : 0); }); });
 if (window.visualViewport) { visualViewport.addEventListener('resize', fitViewport); visualViewport.addEventListener('scroll', fitViewport); }
 document.addEventListener('visibilitychange', function () { if (!document.hidden) fitViewport(); });
+/* pri písaní schováme spodnú lištu a tlačidlá, aby pole a výsledky neboli pod klávesnicou */
+(function () {
+  var t = null, ed = function (e) { return e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && !/^(checkbox|radio|file|button|submit|range)$/.test(e.target.type || ''); };
+  document.addEventListener('focusin', function (e) { if (ed(e)) { clearTimeout(t); document.documentElement.classList.add('typing'); } });
+  document.addEventListener('focusout', function (e) { if (ed(e)) { clearTimeout(t); t = setTimeout(function () { if (!/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '')) document.documentElement.classList.remove('typing'); }, 200); } });
+})();
 fitViewport();
 
 /* test dotyku (Viac → Test dotyku): červený kruh sa má zobraziť presne pod prstom */
