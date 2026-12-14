@@ -30,13 +30,13 @@ function defaults() {
     train: { on: 0, hours: 1 },
     log: {}, water: {}, pantry: {}, shop: { days: [0, 1, 2, 3, 4, 5, 6], persons: [], weeks: 1 }, fired: {}, view: 'dnes', wd: null,
     items: {}, manual: {}, ticks: {}, stores: [{ id: 's1', name: 'Hlavný obchod', order: SECTIONS.map(function (x) { return x[0]; }) }],
-    nset: { planMode: 'manual', shopDow: 5, learn: 1 }, planAdd: null, trip: null, lastTrip: '', nv: 'nakup', cats: SECTIONS.map(function (x) { return { id: x[0], name: x[1] }; }), catlearn: {}, typemap: {}, pplans: {}, nmeta: null, planOv: {}, nlog: {}, nack: {}, rooms: null, cards: {}
+    nset: { planMode: 'manual', shopDow: 5, learn: 1 }, planAdd: null, trip: null, lastTrip: '', nv: 'nakup', cats: SECTIONS.map(function (x) { return { id: x[0], name: x[1] }; }), catlearn: {}, typemap: {}, pplans: {}, nmeta: null, planOv: {}, nlog: {}, nack: {}, rooms: null, cards: {}, lists: {}, litems: {}, lopen: null
   };
 }
 var S;
 try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) { S = null; }
 if (!S || !S.persons || !S.plan) S = defaults();
-(function () { var d = defaults(); ['items', 'manual', 'ticks', 'stores', 'nset', 'planAdd', 'trip', 'lastTrip', 'nv', 'shop', 'cats', 'catlearn', 'typemap', 'pplans', 'nmeta', 'planOv', 'nlog', 'nack', 'rooms', 'cards'].forEach(function (k) { if (S[k] === undefined) S[k] = d[k]; }); })();
+(function () { var d = defaults(); ['items', 'manual', 'ticks', 'stores', 'nset', 'planAdd', 'trip', 'lastTrip', 'nv', 'shop', 'cats', 'catlearn', 'typemap', 'pplans', 'nmeta', 'planOv', 'nlog', 'nack', 'rooms', 'cards', 'lists', 'litems', 'lopen'].forEach(function (k) { if (S[k] === undefined) S[k] = d[k]; }); })();
 var SHOPKEYS = ['items', 'manual', 'ticks', 'stores', 'planAdd', 'trip', 'cats'], shopSnap = null, shopObj = null;
 function shopJson() { return JSON.stringify(SHOPKEYS.map(function (k) { return S[k]; })); }
 /* stručný obraz zoznamu na porovnanie: čo presne sa zmenilo */
@@ -219,17 +219,18 @@ function render() {
   touchMeta();
   document.documentElement.setAttribute('data-theme', S.theme);
   var mc = document.querySelector('meta[name=theme-color]'); if (mc) mc.content = THEMES[S.theme].color;
-  var titles = { dnes: 'Dnes', tyzden: 'Týždeň', nakup: 'Nákup', ludia: 'Ľudia', viac: 'Viac' };
+  var titles = { dnes: 'Dnes', tyzden: 'Týždeň', nakup: 'Nákup', zoznamy: 'Zoznamy', ludia: 'Ľudia', viac: 'Viac' };
   var p = person(), d = new Date();
-  var sub = S.view === 'dnes' ? DAYS[dIdx(d)] + ' · ' + d.getDate() + '. ' + (d.getMonth() + 1) + '.' : S.view === 'ludia' ? 'Porcie a obmedzenia' : S.view === 'nakup' ? 'Zásoby a zoznam pre domácnosť' : S.view === 'tyzden' ? 'Cyklus od pondelka' : 'Vzhľad a nastavenia';
+  var sub = S.view === 'dnes' ? DAYS[dIdx(d)] + ' · ' + d.getDate() + '. ' + (d.getMonth() + 1) + '.' : S.view === 'ludia' ? 'Porcie a obmedzenia' : S.view === 'nakup' ? 'Zásoby a zoznam pre domácnosť' : S.view === 'zoznamy' ? 'Samostatné nákupné zoznamy' : S.view === 'tyzden' ? 'Cyklus od pondelka' : 'Vzhľad a nastavenia';
   var acts = '';
   if (S.view === 'nakup') acts = '<button class="hbtn" data-nact="focusq" aria-label="Hľadať">' + tab('search') + '</button><button class="fab" data-nact="add" aria-label="Pridať tovar">' + tab('plus') + '</button>';
+  else if (S.view === 'zoznamy') acts = '<button class="fab" data-lact="new" aria-label="Nový zoznam">' + tab('plus') + '</button>';
   else if (S.view === 'ludia') acts = '<button class="fab" data-act="addp" aria-label="Pridať osobu">' + tab('plus') + '</button>';
   $('#top').innerHTML = '<div class="ttl"><small>' + esc(sub) + '</small><h1>' + titles[S.view] + '</h1></div><div class="hact">' + acts + '</div>' +
     '<button class="av" data-act="pmenu" aria-label="Vybrať osobu">' + esc((p.name || '?').charAt(0).toUpperCase()) + (S.persons.length > 1 ? '<i>' + S.persons.length + '</i>' : '') + '</button>';
   $('#view').innerHTML = VIEWS[S.view]();
   if (S.view === 'viac' && layoutOf() === 'market') [].forEach.call($('#view').children, function (el) { if (el.classList.contains('card')) { el.classList.add('acc'); var b = el.querySelector(':scope > b'); if (b && S.accopen && S.accopen[b.textContent]) el.classList.add('acc-open'); } });
-  $('#tabs').innerHTML = [['dnes', 'today', 'Dnes'], ['tyzden', 'week', 'Týždeň'], ['nakup', 'shop', 'Nákup'], ['ludia', 'people', 'Ľudia'], ['viac', 'more', 'Viac']].map(function (t) {
+  $('#tabs').innerHTML = [['dnes', 'today', 'Dnes'], ['tyzden', 'week', 'Týždeň'], ['nakup', 'shop', 'Nákup'], ['zoznamy', 'lists', 'Zoznamy'], ['ludia', 'people', 'Ľudia'], ['viac', 'more', 'Viac']].map(function (t) {
     return '<button class="' + (S.view === t[0] ? 'on' : '') + '" data-act="go" data-v="' + t[0] + '">' + tab(t[1]) + '<span>' + t[2] + '</span></button>';
   }).join('');
   save();
@@ -340,6 +341,7 @@ var VIEWS = {
     return h;
   },
   nakup: function () { return window.PEZE_SHOP ? PEZE_SHOP.view() : ''; },
+  zoznamy: function () { return window.PEZE_LISTS ? PEZE_LISTS.view() : ''; },
   ludia: function () {
     var h = (layoutOf() === 'table' ? '<div class="thead tp"><span>Osoba</span><span>Porcia</span></div>' : '') + '<div class="list">';
     S.persons.forEach(function (p) {

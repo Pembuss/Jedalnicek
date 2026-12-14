@@ -760,3 +760,32 @@ textarea{width:100%;font:inherit;font-size:14px;color:var(--fg);background:var(-
 .cd-num{text-align:center;font-size:22px;letter-spacing:.12em;font-variant-numeric:tabular-nums;word-break:break-all}
 .cd-hint{text-align:center;font-size:12.5px;color:#555;margin:0}
 .sbox input{width:100%}
+
+/* 1.12: Zoznamy */
+.tabs button{padding-left:6px;padding-right:6px;min-width:0}
+[data-theme="medena"] .tabs button{padding:7px 8px;font-size:8.5px;letter-spacing:.03em}
+.lgrid{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.lcard{display:grid;gap:6px;background:var(--card);border-radius:var(--radius);border:var(--bw) solid var(--line);padding:14px;text-align:left;min-width:0}
+.lcard b{font-size:16px;overflow-wrap:anywhere}
+.lcard .bar{height:6px;background:var(--chip);border-radius:99px;overflow:hidden;display:block}
+.lcard .bar span{display:block;height:100%;background:var(--accent);border-radius:99px}
+.lhead{display:flex;align-items:center;gap:8px}
+.lhead .lname{flex:1;min-width:0;display:grid}
+.lhead .lname b{font-family:var(--fd);font-size:20px;overflow-wrap:anywhere}
+.lhead .hbtn{width:40px;height:40px;border-radius:50%;border:1.5px solid var(--line);font-size:22px;line-height:1;text-align:center;display:grid;place-items:center;flex:none}
+.ladd{display:flex;gap:8px}.ladd input{flex:1;min-width:0}.ladd .btn{flex:none;width:auto;padding:0 18px}
+.llist{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+.lrow{display:flex;align-items:center;gap:10px;background:var(--card);border-radius:var(--radius);border:var(--bw) solid var(--line);padding:6px 10px 6px 8px;min-width:0}
+.lchk{width:30px;height:30px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;flex:none}
+.lchk.on{background:var(--accent);border-color:var(--accent);color:var(--accentfg)}
+.lchk .ti{width:17px;height:17px}
+.lmain{flex:1;min-width:0;display:grid;gap:0;padding:4px 0}
+.lmain b{font-size:15px;overflow-wrap:anywhere;line-height:1.2}
+.lmain i{font-style:normal;font-size:12.5px;color:var(--muted);overflow-wrap:anywhere}
+.lrow.done{opacity:.55}.lrow.done .lmain b{text-decoration:line-through}
+[data-theme="ladova"] .lrow,[data-theme="ladova"] .lcard{background:transparent;box-shadow:var(--nr2);border:0}
+[data-theme="medena"] .lrow,[data-theme="medena"] .lcard{background:#f7f1ea;color:#2a1a10;border:0;box-shadow:0 6px 14px rgba(0,0,0,.25)}
+[data-theme="medena"] .lmain i,[data-theme="medena"] .lcard .mut{color:#7a6552}
+[data-theme="medena"] .lchk{border-color:#c9a98a}
+[data-theme="medena"] .lchk.on{background:var(--cu);color:#2a160c;border-color:transparent}
+[data-theme="kosik"] .lrow,[data-theme="kosik"] .lcard{box-shadow:0 1px 3px rgba(0,0,0,.07);border-radius:12px}
