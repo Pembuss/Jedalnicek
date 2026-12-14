@@ -11,12 +11,13 @@ Modul **Zoznamy** v aplikácii PeZe importuje (a exportuje) nákupné zoznamy v 
   "name": "Víkendový nákup",
   "items": [
     { "n": "Jablká", "q": 2, "u": "kg", "note": "kyslé", "cat": "ovocie", "done": false },
+    { "n": "Horká čokoláda 100 g", "q": 9, "u": "bal", "b": 5 },
     { "n": "Mlieko", "q": 2, "u": "l" }
   ]
 }
 ```
 
-- `n` názov (povinné), `q` množstvo (predvolene 1), `u` jednotka (`ks`, `g`, `kg`, `ml`, `l`, `bal`; predvolene `ks`), `note` poznámka, `done` kúpené.
+- `n` názov (povinné), `q` množstvo (predvolene 1), `u` jednotka (`ks`, `g`, `kg`, `ml`, `l`, `bal`; predvolene `ks`), `note` poznámka, `done` kúpené celé, `b` kúpené množstvo (ak je menšie než `q`, položka je rozkúpená; `bought_qty` sa tiež prijme).
 - `cat` kategória. Ak chýba alebo ju PeZe nepozná, uhádne sa z názvu. Známe id: `ovocie`, `pecivo`, `mliecne`, `maso`, `ryby`, `mrazene`, `spajza`, `korenie`, `napoje`, `sladke`, `doplnky`, `dieta`, `drogeria`, `domacnost`, `zvierata`, `lekaren`, `zahrada`, `ine`.
 - Prijmú sa aj iné názvy polí: `name`/`title`/`text`, `qty`/`quantity`/`amount`, `unit`, `category`, `checked`/`bought`, a pole `items`, `products` alebo samotné pole na vrchu.
 

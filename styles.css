@@ -789,3 +789,14 @@ textarea{width:100%;font:inherit;font-size:14px;color:var(--fg);background:var(-
 [data-theme="medena"] .lchk{border-color:#c9a98a}
 [data-theme="medena"] .lchk.on{background:var(--cu);color:#2a160c;border-color:transparent}
 [data-theme="kosik"] .lrow,[data-theme="kosik"] .lcard{box-shadow:0 1px 3px rgba(0,0,0,.07);border-radius:12px}
+
+/* kúpené množstvo */
+.lstep{display:flex;align-items:center;gap:4px;flex:none}
+.lstep button{width:34px;height:34px;border-radius:10px;border:1.5px solid var(--line);font-size:18px;font-weight:800;display:grid;place-items:center;text-align:center;line-height:1}
+.lstep .lcnt{width:auto;min-width:52px;padding:0 6px;font-size:14px;display:flex;align-items:baseline;justify-content:center;gap:1px}
+.lstep .lcnt small{font-size:11px;font-weight:600;color:var(--muted)}
+.lchk.half{border-color:var(--accent);background:conic-gradient(var(--accent) 0 50%,transparent 0)}
+.lrow.part{border-left:4px solid var(--accent)}
+[data-theme="medena"] .lstep button{border-color:#d9c6b3;color:#2a1a10}
+[data-theme="medena"] .lstep .lcnt small{color:#7a6552}
+[data-theme="ladova"] .lstep button{border:0;box-shadow:var(--nr2);background:var(--bg)}
